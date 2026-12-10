@@ -1,6 +1,20 @@
-import React from 'react';
-import { Plus, RotateCcw, Trash2, Upload, X, Zap } from 'lucide-react';
-import { BONUS_KOMUNIKATY, DEFAULT_QUIZ_QUESTIONS } from '../data/gameData';
+import React, { useState } from 'react';
+import {
+  Check,
+  Cloud,
+  Copy,
+  ExternalLink,
+  Loader2,
+  Plus,
+  RefreshCw,
+  RotateCcw,
+  Trash2,
+  Upload,
+  X,
+  Zap,
+} from 'lucide-react';
+import { BONUS_KOMUNIKATY, DEFAULT_MELODY_TRACKS, DEFAULT_QUIZ_QUESTIONS } from '../data/gameData';
+import { deleteAudioFile, saveCloudConfig, uploadAudioFile } from '../lib/cloud';
 import { MelodyTrack, QuizQuestion, SlideItem } from '../types';
 
 interface SlideGridModalProps {
@@ -8,10 +22,15 @@ interface SlideGridModalProps {
   currentIndex: number;
   earlyWinnerLimit: number;
   roomCode: string;
+  editorUrl: string;
+  cloudUpdatedAt?: string;
   onSelectSlide: (index: number) => void;
   onLaunchBonus: (slide: SlideItem) => void;
   onChangeEarlyLimit: (n: number) => void;
   onRegenerateRoom: () => void;
+  onSyncFromCloud: () => Promise<void>;
+  onOpenQuizEditor: () => void;
+  onOpenTrackManager: () => void;
   onClose: () => void;
 }
 
@@ -20,12 +39,35 @@ export const SlideGridModal: React.FC<SlideGridModalProps> = ({
   currentIndex,
   earlyWinnerLimit,
   roomCode,
+  editorUrl,
+  cloudUpdatedAt,
   onSelectSlide,
   onLaunchBonus,
   onChangeEarlyLimit,
   onRegenerateRoom,
+  onSyncFromCloud,
+  onOpenQuizEditor,
+  onOpenTrackManager,
   onClose,
 }) => {
+  const [copied, setCopied] = useState(false);
+  const [syncing, setSyncing] = useState(false);
+
+  const copyEditorLink = () => {
+    navigator.clipboard.writeText(editorUrl).catch(() => {});
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  };
+
+  const handleSync = async () => {
+    setSyncing(true);
+    try {
+      await onSyncFromCloud();
+    } finally {
+      setSyncing(false);
+    }
+  };
+
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#1C0B0D]/90 p-4 backdrop-blur-md">
       <div className="flex max-h-[90vh] w-full max-w-5xl flex-col rounded-3xl border-2 border-[#E3BD78]/60 bg-[#2A0F12] p-6 shadow-2xl">
@@ -46,10 +88,52 @@ export const SlideGridModal: React.FC<SlideGridModalProps> = ({
           </button>
         </div>
 
-        <div className="overflow-y-auto space-y-6 pr-1">
-          {/* Room settings */}
+        <div className="overflow-y-auto space-y-5 pr-1">
+          {/* Cloud Collaboration Bar */}
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#E3BD78]/50 bg-[#1F4A3A]/55 p-4">
+            <div>
+              <div className="flex items-center gap-2 text-sm font-extrabold text-[#E3BD78]">
+                <Cloud className="h-4 w-4" /> Współpraca w chmurze (MP3, Quiz, Komunikaty)
+              </div>
+              <p className="text-xs text-[#F4EAD6]/80 mt-0.5">
+                Wyślij link zespołowi — każdy może z domu dodać utwory MP3 i zmienić pytania, a tutaj zaktualizują się na żywo.
+                {cloudUpdatedAt && (
+                  <span className="ml-2 text-[#E3BD78]/90">
+                    (Ostatni zapis: {new Date(cloudUpdatedAt).toLocaleTimeString('pl-PL')})
+                  </span>
+                )}
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                onClick={copyEditorLink}
+                className="flex items-center gap-1.5 rounded-xl bg-[#E3BD78] px-3.5 py-2 text-xs font-extrabold text-[#241012] hover:bg-[#F4EAD6] cursor-pointer"
+              >
+                {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+                {copied ? 'Skopiowano link!' : 'Kopiuj link dla ekipy (?editor=1)'}
+              </button>
+              <a
+                href={editorUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="flex items-center gap-1 rounded-xl border border-[#E3BD78]/40 bg-[#2A0F12] px-3 py-2 text-xs font-bold text-[#F4EAD6] hover:bg-[#4A1D1F]"
+              >
+                <ExternalLink className="h-3.5 w-3.5 text-[#E3BD78]" /> Otwórz edytor
+              </a>
+              <button
+                onClick={handleSync}
+                className="flex items-center gap-1.5 rounded-xl border border-[#E3BD78]/40 bg-[#1C0B0D] px-3 py-2 text-xs font-bold text-[#F4EAD6] hover:bg-[#4A1D1F] cursor-pointer"
+              >
+                <RefreshCw className={`h-3.5 w-3.5 text-[#E3BD78] ${syncing ? 'animate-spin' : ''}`} />
+                Odśwież
+              </button>
+            </div>
+          </div>
+
+          {/* Quick Editors & Room settings */}
           <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[#E3BD78]/30 bg-[#1C0B0D]/70 p-4">
-            <div className="flex items-center gap-3">
+            <div className="flex flex-wrap items-center gap-3">
               <span className="text-sm font-bold text-[#F4EAD6]">Kod pokoju QR:</span>
               <span className="rounded-lg bg-[#E3BD78] px-3 py-1 font-mono-num text-sm font-extrabold text-[#241012]">
                 {roomCode}
@@ -59,6 +143,25 @@ export const SlideGridModal: React.FC<SlideGridModalProps> = ({
                 className="flex items-center gap-1 rounded-lg border border-[#E3BD78]/40 px-3 py-1 text-xs font-bold text-[#F4EAD6] hover:bg-[#4A1D1F] cursor-pointer"
               >
                 <RotateCcw className="h-3.5 w-3.5" /> Nowy pokój
+              </button>
+
+              <button
+                onClick={() => {
+                  onClose();
+                  onOpenTrackManager();
+                }}
+                className="rounded-lg border border-[#E3BD78]/40 bg-[#4A1D1F] px-3 py-1 text-xs font-bold text-[#F4EAD6] hover:bg-[#E3BD78] hover:text-[#241012] cursor-pointer"
+              >
+                🎵 Edytuj utwory MP3
+              </button>
+              <button
+                onClick={() => {
+                  onClose();
+                  onOpenQuizEditor();
+                }}
+                className="rounded-lg border border-[#E3BD78]/40 bg-[#4A1D1F] px-3 py-1 text-xs font-bold text-[#F4EAD6] hover:bg-[#E3BD78] hover:text-[#241012] cursor-pointer"
+              >
+                ❓ Edytuj Quiz
               </button>
             </div>
 
@@ -148,7 +251,9 @@ export const QuizEditorModal: React.FC<QuizEditorModalProps> = ({
   onSave,
   onClose,
 }) => {
-  const [draft, setDraft] = React.useState<QuizQuestion[]>(questions);
+  const [draft, setDraft] = useState<QuizQuestion[]>(questions);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   const updateQ = (idx: number, patch: Partial<QuizQuestion>) => {
     setDraft((prev) => prev.map((q, i) => (i === idx ? { ...q, ...patch } : q)));
@@ -179,13 +284,32 @@ export const QuizEditorModal: React.FC<QuizEditorModalProps> = ({
     ]);
   };
 
+  const handleSaveCloud = async () => {
+    setSaving(true);
+    setError(null);
+    try {
+      await saveCloudConfig({ questions: draft });
+      onSave(draft);
+      onClose();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Błąd zapisu w chmurze');
+    } finally {
+      setSaving(false);
+    }
+  };
+
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#1C0B0D]/90 p-4 backdrop-blur-md">
       <div className="flex max-h-[90vh] w-full max-w-4xl flex-col rounded-3xl border-2 border-[#E3BD78]/60 bg-[#2A0F12] p-6 shadow-2xl">
         <div className="mb-4 flex items-center justify-between border-b border-[#E3BD78]/25 pb-3">
-          <h2 className="font-display text-2xl font-extrabold text-[#E3BD78]">
-            Edytor Pytań Quizu ({draft.length})
-          </h2>
+          <div>
+            <h2 className="font-display text-2xl font-extrabold text-[#E3BD78]">
+              Edytor Pytań Quizu ({draft.length})
+            </h2>
+            <p className="text-xs text-[#F4EAD6]/70">
+              Zmiany zapisują się w chmurze Supabase i trafiają do wszystkich współorganizatorów.
+            </p>
+          </div>
           <div className="flex items-center gap-2">
             <button
               onClick={() => setDraft(DEFAULT_QUIZ_QUESTIONS)}
@@ -201,6 +325,12 @@ export const QuizEditorModal: React.FC<QuizEditorModalProps> = ({
             </button>
           </div>
         </div>
+
+        {error && (
+          <div className="mb-3 rounded-xl border border-[#B8452F] bg-[#B8452F]/25 px-4 py-2 text-xs font-bold text-[#F4EAD6]">
+            {error}
+          </div>
+        )}
 
         <div className="flex-1 overflow-y-auto space-y-4 pr-1">
           {draft.map((q, idx) => (
@@ -284,13 +414,12 @@ export const QuizEditorModal: React.FC<QuizEditorModalProps> = ({
           </button>
 
           <button
-            onClick={() => {
-              onSave(draft);
-              onClose();
-            }}
-            className="rounded-xl bg-[#E3BD78] px-6 py-2.5 text-sm font-extrabold text-[#241012] hover:bg-[#F4EAD6] cursor-pointer"
+            onClick={handleSaveCloud}
+            disabled={saving}
+            className="flex items-center gap-2 rounded-xl bg-[#E3BD78] px-6 py-2.5 text-sm font-extrabold text-[#241012] hover:bg-[#F4EAD6] disabled:opacity-60 cursor-pointer"
           >
-            Zapisz zmiany
+            {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Cloud className="h-4 w-4" />}
+            {saving ? 'Zapisywanie...' : 'Zapisz w chmurze'}
           </button>
         </div>
       </div>
@@ -309,43 +438,133 @@ export const TrackManagerModal: React.FC<TrackManagerModalProps> = ({
   onSave,
   onClose,
 }) => {
-  const [draft, setDraft] = React.useState<MelodyTrack[]>(tracks);
+  const [draft, setDraft] = useState<MelodyTrack[]>(tracks);
+  const [uploading, setUploading] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
-  const handleUploadFiles = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleUploadFiles = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files;
-    if (!files) return;
-    const added: MelodyTrack[] = Array.from(files).map((file, i) => ({
-      id: `mp3-${Date.now()}-${i}`,
-      title: file.name.replace(/\.[^/.]+$/, ''),
-      artist: 'Wykonawca',
-      hint: '',
-      startMode: i % 2 === 1 ? 'Od środka' : 'Od początku',
-      startSeconds: 40,
-      audioUrl: URL.createObjectURL(file),
-      fileName: file.name,
-    }));
-    setDraft((prev) => [...prev, ...added]);
+    if (!files || files.length === 0) return;
+
+    setUploading(true);
+    setError(null);
+    try {
+      const added: MelodyTrack[] = [];
+      for (let i = 0; i < files.length; i++) {
+        const file = files[i];
+        const uploaded = await uploadAudioFile(file);
+        added.push({
+          id: `mp3-${Date.now()}-${i}`,
+          title: file.name.replace(/\.[^/.]+$/, ''),
+          artist: 'Wykonawca',
+          hint: '',
+          startMode: (draft.length + i) % 2 === 1 ? 'Od środka' : 'Od początku',
+          startSeconds: 40,
+          audioUrl: uploaded.publicUrl,
+          storagePath: uploaded.path,
+          fileName: uploaded.fileName,
+        });
+      }
+      setDraft((prev) => [...prev, ...added]);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Błąd wgrywania pliku MP3');
+    } finally {
+      setUploading(false);
+      e.target.value = '';
+    }
+  };
+
+  const addEmptyRound = () => {
+    setDraft((prev) => [
+      ...prev,
+      {
+        id: `m-${Date.now()}`,
+        title: 'Nowy utwór',
+        artist: 'Wykonawca',
+        hint: '',
+        startMode: 'Od początku',
+        startSeconds: 0,
+      },
+    ]);
+  };
+
+  const removeTrack = async (idx: number) => {
+    const target = draft[idx];
+    setDraft((prev) => prev.filter((_, i) => i !== idx));
+    if (target?.storagePath) {
+      deleteAudioFile(target.storagePath);
+    }
+  };
+
+  const handleSaveCloud = async () => {
+    setSaving(true);
+    setError(null);
+    try {
+      await saveCloudConfig({ tracks: draft });
+      onSave(draft);
+      onClose();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Błąd zapisu listy w chmurze');
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#1C0B0D]/90 p-4 backdrop-blur-md">
       <div className="flex max-h-[90vh] w-full max-w-3xl flex-col rounded-3xl border-2 border-[#E3BD78]/60 bg-[#2A0F12] p-6 shadow-2xl">
         <div className="mb-4 flex items-center justify-between border-b border-[#E3BD78]/25 pb-3">
-          <h2 className="font-display text-2xl font-extrabold text-[#E3BD78]">
-            Utwory „Jaka to melodia?”
-          </h2>
-          <button
-            onClick={onClose}
-            className="rounded-xl border border-[#F4EAD6]/25 p-2 text-[#F4EAD6] hover:bg-[#B8452F] cursor-pointer"
-          >
-            <X className="h-5 w-5" />
-          </button>
+          <div>
+            <h2 className="font-display text-2xl font-extrabold text-[#E3BD78]">
+              Utwory „Jaka to melodia?” (Chmura)
+            </h2>
+            <p className="text-xs text-[#F4EAD6]/70">
+              Pliki MP3 wysyłane są do Supabase Storage — zagrają na każdym urządzeniu!
+            </p>
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              onClick={() => setDraft(DEFAULT_MELODY_TRACKS)}
+              className="rounded-xl border border-[#E3BD78]/40 px-3 py-1.5 text-xs font-bold text-[#F4EAD6] hover:bg-[#4A1D1F] cursor-pointer"
+            >
+              Domyślne
+            </button>
+            <button
+              onClick={onClose}
+              className="rounded-xl border border-[#F4EAD6]/25 p-2 text-[#F4EAD6] hover:bg-[#B8452F] cursor-pointer"
+            >
+              <X className="h-5 w-5" />
+            </button>
+          </div>
         </div>
 
+        {error && (
+          <div className="mb-3 rounded-xl border border-[#B8452F] bg-[#B8452F]/25 px-4 py-2 text-xs font-bold text-[#F4EAD6]">
+            {error}
+          </div>
+        )}
+
         <label className="mb-4 flex cursor-pointer items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-[#E3BD78]/60 bg-[#1F4A3A]/50 p-4 text-sm font-bold text-[#F4EAD6] hover:bg-[#1F4A3A]">
-          <Upload className="h-5 w-5 text-[#E3BD78]" />
-          Wgraj własne pliki MP3 / audio z komputera
-          <input type="file" accept="audio/*" multiple className="hidden" onChange={handleUploadFiles} />
+          {uploading ? (
+            <>
+              <Loader2 className="h-5 w-5 animate-spin text-[#E3BD78]" />
+              Wysyłanie MP3 do chmury...
+            </>
+          ) : (
+            <>
+              <Upload className="h-5 w-5 text-[#E3BD78]" />
+              Wgraj pliki MP3 / audio do chmury (maks. 25 MB)
+            </>
+          )}
+          <input
+            type="file"
+            accept="audio/*"
+            multiple
+            disabled={uploading}
+            className="hidden"
+            onChange={handleUploadFiles}
+          />
         </label>
 
         <div className="flex-1 overflow-y-auto space-y-3 pr-1">
@@ -372,7 +591,7 @@ export const TrackManagerModal: React.FC<TrackManagerModalProps> = ({
                   className="flex-1 rounded-lg bg-[#2A0F12] px-2.5 py-1 text-sm text-[#E3BD78]"
                 />
                 <button
-                  onClick={() => setDraft((p) => p.filter((_, i) => i !== idx))}
+                  onClick={() => removeTrack(idx)}
                   className="p-1 text-[#B8452F] hover:bg-[#4A1D1F] rounded-lg cursor-pointer"
                 >
                   <Trash2 className="h-4 w-4" />
@@ -414,21 +633,32 @@ export const TrackManagerModal: React.FC<TrackManagerModalProps> = ({
                     />
                   </label>
                 )}
-                {t.fileName && <span className="text-emerald-400">🎵 {t.fileName}</span>}
+                {t.audioUrl && (
+                  <div className="flex items-center gap-2">
+                    <span className="text-emerald-400">☁️ {t.fileName || 'MP3 w chmurze'}</span>
+                    <audio controls src={t.audioUrl} className="h-7 max-w-[180px]" />
+                  </div>
+                )}
               </div>
             </div>
           ))}
         </div>
 
-        <div className="mt-4 flex justify-end gap-2 border-t border-[#E3BD78]/25 pt-4">
+        <div className="mt-4 flex items-center justify-between border-t border-[#E3BD78]/25 pt-4">
           <button
-            onClick={() => {
-              onSave(draft);
-              onClose();
-            }}
-            className="rounded-xl bg-[#E3BD78] px-6 py-2.5 text-sm font-extrabold text-[#241012] hover:bg-[#F4EAD6] cursor-pointer"
+            onClick={addEmptyRound}
+            className="flex items-center gap-1.5 rounded-xl border border-[#E3BD78]/50 bg-[#1F4A3A] px-4 py-2.5 text-sm font-bold text-[#F4EAD6] hover:bg-[#E3BD78] hover:text-[#241012] cursor-pointer"
           >
-            Zapisz listę utworów
+            <Plus className="h-4 w-4" /> Dodaj rundę (Spotify/DJ)
+          </button>
+
+          <button
+            onClick={handleSaveCloud}
+            disabled={saving || uploading}
+            className="flex items-center gap-2 rounded-xl bg-[#E3BD78] px-6 py-2.5 text-sm font-extrabold text-[#241012] hover:bg-[#F4EAD6] disabled:opacity-60 cursor-pointer"
+          >
+            {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Cloud className="h-4 w-4" />}
+            {saving ? 'Zapisywanie...' : 'Zapisz w chmurze'}
           </button>
         </div>
       </div>

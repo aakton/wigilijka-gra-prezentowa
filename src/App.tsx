@@ -3,6 +3,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import {
   ChevronLeft,
   ChevronRight,
+  Cloud,
   LayoutGrid,
   Maximize2,
   Minimize2,
@@ -18,6 +19,11 @@ import {
   SLIDES,
 } from './data/gameData';
 import { createRoomChannel } from './lib/supabase';
+import {
+  fetchCloudConfig,
+  saveCloudConfig,
+  subscribeCloudUpdates,
+} from './lib/cloud';
 import { sound } from './lib/sound';
 import {
   HostSyncPayload,
@@ -26,6 +32,7 @@ import {
   QuizPhase,
   QuizQuestion,
   SlideItem,
+  SlideOverride,
 } from './types';
 import { LedBackground } from './components/LedBackground';
 import { IntroSlide, QrJoinSlide, RulesSlide } from './components/slides/IntroSlides';
@@ -36,6 +43,7 @@ import { QuizSlide } from './components/slides/QuizSlide';
 import { DiceSlide } from './components/slides/DiceSlide';
 import { FinaleSlide } from './components/slides/FinaleSlide';
 import { MobilePlayer } from './components/MobilePlayer';
+import { OrganizerEditor } from './components/OrganizerEditor';
 import { BingoPrintModal } from './components/BingoPrintModal';
 import {
   QuizEditorModal,
@@ -53,14 +61,16 @@ function generateRoomCode(): string {
 }
 
 export function App() {
-  // Check if mobile player joined via QR (?room=XXXX)
-  const roomQuery = useMemo(() => {
-    const params = new URLSearchParams(window.location.search);
-    return params.get('room')?.trim().toUpperCase() || null;
-  }, []);
+  const params = useMemo(() => new URLSearchParams(window.location.search), []);
+  const roomQuery = params.get('room')?.trim().toUpperCase() || null;
+  const isEditor = params.get('editor') === '1';
 
   if (roomQuery) {
     return <MobilePlayer roomCode={roomQuery} />;
+  }
+
+  if (isEditor) {
+    return <OrganizerEditor />;
   }
 
   return <HostPresentation />;
@@ -88,7 +98,7 @@ const HostPresentation: React.FC = () => {
   const [connected, setConnected] = useState(false);
   const [players, setPlayers] = useState<Player[]>([]);
 
-  // Quiz & Melody configurable content
+  // Cloud-synced configurable content
   const [questions, setQuestions] = useState<QuizQuestion[]>(() => {
     const saved = localStorage.getItem('wigilijka-quiz-questions');
     if (saved) {
@@ -103,6 +113,9 @@ const HostPresentation: React.FC = () => {
   });
 
   const [tracks, setTracks] = useState<MelodyTrack[]>(DEFAULT_MELODY_TRACKS);
+  const [slideOverrides, setSlideOverrides] = useState<Record<string, SlideOverride>>({});
+  const [cloudUpdatedAt, setCloudUpdatedAt] = useState<string | undefined>();
+  const [cloudToast, setCloudToast] = useState(false);
 
   // Quiz runtime state
   const [quizPhase, setQuizPhase] = useState<QuizPhase>('lobby');
@@ -110,15 +123,68 @@ const HostPresentation: React.FC = () => {
   const [questionStartedAt, setQuestionStartedAt] = useState(0);
 
   const channelRef = useRef<RealtimeChannel | null>(null);
-  const currentSlide = SLIDES[slideIndex];
+
+  const effectiveSlides = useMemo(() => {
+    return SLIDES.map((s) => {
+      const ov = slideOverrides[s.id];
+      if (!ov) return s;
+      return {
+        ...s,
+        title: ov.title ?? s.title,
+        body: ov.body ?? s.body,
+        durationSeconds: ov.durationSeconds ?? s.durationSeconds,
+      };
+    });
+  }, [slideOverrides]);
+
+  const currentSlide = effectiveSlides[slideIndex];
 
   useEffect(() => {
     localStorage.setItem('wigilijka-room-code', roomCode);
   }, [roomCode]);
 
+  const loadCloud = useCallback(async (showToastOnUpdate = false) => {
+    try {
+      const cfg = await fetchCloudConfig();
+      if (!cfg) return;
+      if (cfg.questions && cfg.questions.length > 0) {
+        setQuestions(cfg.questions);
+        localStorage.setItem('wigilijka-quiz-questions', JSON.stringify(cfg.questions));
+      }
+      if (cfg.tracks && cfg.tracks.length > 0) {
+        setTracks(cfg.tracks);
+      }
+      if (cfg.slideOverrides) {
+        setSlideOverrides(cfg.slideOverrides);
+      }
+      if (cfg.earlyWinnerLimit) {
+        setEarlyWinnerLimit(cfg.earlyWinnerLimit);
+      }
+      setCloudUpdatedAt(cfg.updatedAt);
+      if (showToastOnUpdate) {
+        setCloudToast(true);
+        setTimeout(() => setCloudToast(false), 3000);
+      }
+    } catch {
+      // Keep local fallback quietly if offline
+    }
+  }, []);
+
+  useEffect(() => {
+    loadCloud(false);
+    const unsub = subscribeCloudUpdates(() => {
+      loadCloud(true);
+    });
+    return unsub;
+  }, [loadCloud]);
+
   const joinUrl = useMemo(() => {
     return `${window.location.origin}${window.location.pathname}?room=${roomCode}`;
   }, [roomCode]);
+
+  const editorUrl = useMemo(() => {
+    return `${window.location.origin}${window.location.pathname}?editor=1`;
+  }, []);
 
   // Keep refs for realtime callbacks
   const stateRef = useRef({
@@ -343,12 +409,15 @@ const HostPresentation: React.FC = () => {
   }, []);
 
   // Navigation (Presenter Clicker & Buttons)
-  const goToSlide = useCallback((idx: number) => {
-    const clamped = Math.max(0, Math.min(SLIDES.length - 1, idx));
-    setSlideIndex(clamped);
-    setSubStep(0);
-    sound.playSlideWhoosh();
-  }, []);
+  const goToSlide = useCallback(
+    (idx: number) => {
+      const clamped = Math.max(0, Math.min(effectiveSlides.length - 1, idx));
+      setSlideIndex(clamped);
+      setSubStep(0);
+      sound.playSlideWhoosh();
+    },
+    [effectiveSlides.length]
+  );
 
   const handleNext = useCallback(() => {
     if (bonusOverlay) {
@@ -382,7 +451,7 @@ const HostPresentation: React.FC = () => {
       }
     }
 
-    if (slideIndex < SLIDES.length - 1) {
+    if (slideIndex < effectiveSlides.length - 1) {
       goToSlide(slideIndex + 1);
     }
   }, [
@@ -391,6 +460,7 @@ const HostPresentation: React.FC = () => {
     subStep,
     quizPhase,
     slideIndex,
+    effectiveSlides.length,
     goToSlide,
     handleStartQuiz,
     handleShowReveal,
@@ -436,7 +506,11 @@ const HostPresentation: React.FC = () => {
     const anyModalOpen = showGrid || showPrintBingo || showQuizEditor || showTrackManager;
 
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLSelectElement) {
+      if (
+        e.target instanceof HTMLInputElement ||
+        e.target instanceof HTMLTextAreaElement ||
+        e.target instanceof HTMLSelectElement
+      ) {
         return;
       }
 
@@ -479,9 +553,8 @@ const HostPresentation: React.FC = () => {
         e.preventDefault();
         setShowGrid((g) => !g);
       } else if (e.key.toLowerCase() === 's') {
-        // Force advance to next slide
         e.preventDefault();
-        if (slideIndex < SLIDES.length - 1) goToSlide(slideIndex + 1);
+        if (slideIndex < effectiveSlides.length - 1) goToSlide(slideIndex + 1);
       }
     };
 
@@ -497,6 +570,7 @@ const HostPresentation: React.FC = () => {
     toggleFullscreen,
     toggleMute,
     slideIndex,
+    effectiveSlides.length,
     goToSlide,
   ]);
 
@@ -505,6 +579,13 @@ const HostPresentation: React.FC = () => {
   return (
     <div className="relative flex h-screen w-screen flex-col overflow-hidden select-none">
       <LedBackground mood={activeSlide.mood} blackout={blackout} />
+
+      {/* Live Cloud Sync Toast */}
+      {cloudToast && (
+        <div className="fixed top-4 left-1/2 -translate-x-1/2 z-40 flex items-center gap-2 rounded-full border border-[#E3BD78] bg-[#1F4A3A]/95 px-5 py-2 text-xs font-extrabold text-[#F4EAD6] shadow-2xl">
+          <Cloud className="h-4 w-4 text-[#E3BD78]" /> Zaktualizowano z chmury!
+        </div>
+      )}
 
       {/* Main Slide Stage */}
       <main className="relative flex-1 overflow-hidden">
@@ -583,7 +664,7 @@ const HostPresentation: React.FC = () => {
       <footer className="no-print z-20 flex items-center justify-between px-5 py-2.5 text-xs text-[#F4EAD6]/65 opacity-60 hover:opacity-100 transition-opacity duration-200">
         <div className="flex items-center gap-3">
           <span className="font-mono-num font-bold text-[#E3BD78]">
-            {slideIndex + 1} / {SLIDES.length}
+            {slideIndex + 1} / {effectiveSlides.length}
           </span>
           <span className="hidden sm:inline font-semibold">{currentSlide.title}</span>
         </div>
@@ -605,11 +686,11 @@ const HostPresentation: React.FC = () => {
           </button>
           <button
             onClick={() => setShowGrid(true)}
-            title="Panel slajdów i komunikaty bonusowe (G)"
+            title="Panel slajdów, współpraca w chmurze i bonusy (G)"
             className="flex items-center gap-1.5 rounded-lg border border-[#E3BD78]/25 bg-[#1C0B0D]/70 px-3 py-2 font-bold hover:bg-[#4A1D1F] hover:text-[#F4EAD6] cursor-pointer"
           >
             <LayoutGrid className="h-4 w-4 text-[#E3BD78]" />
-            <span className="hidden md:inline">Slajdy (G)</span>
+            <span className="hidden md:inline">Panel (G)</span>
           </button>
           <button
             onClick={() => setShowPrintBingo(true)}
@@ -638,18 +719,26 @@ const HostPresentation: React.FC = () => {
       {/* Modals */}
       {showGrid && (
         <SlideGridModal
-          slides={SLIDES}
+          slides={effectiveSlides}
           currentIndex={slideIndex}
           earlyWinnerLimit={earlyWinnerLimit}
           roomCode={roomCode}
+          editorUrl={editorUrl}
+          cloudUpdatedAt={cloudUpdatedAt}
           onSelectSlide={goToSlide}
           onLaunchBonus={(b) => setBonusOverlay(b)}
-          onChangeEarlyLimit={setEarlyWinnerLimit}
+          onChangeEarlyLimit={(n) => {
+            setEarlyWinnerLimit(n);
+            saveCloudConfig({ earlyWinnerLimit: n }).catch(() => {});
+          }}
           onRegenerateRoom={() => {
             setRoomCode(generateRoomCode());
             setPlayers([]);
             setQuizPhase('lobby');
           }}
+          onSyncFromCloud={() => loadCloud(true)}
+          onOpenQuizEditor={() => setShowQuizEditor(true)}
+          onOpenTrackManager={() => setShowTrackManager(true)}
           onClose={() => setShowGrid(false)}
         />
       )}

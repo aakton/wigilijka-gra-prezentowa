@@ -36,6 +36,12 @@ export interface SlideItem {
   tip?: string;
 }
 
+export interface SlideOverride {
+  title?: string;
+  body?: string;
+  durationSeconds?: number;
+}
+
 export interface QuizQuestion {
   id: string;
   question: string;
@@ -52,8 +58,17 @@ export interface MelodyTrack {
   hint: string;
   startMode: 'Od początku' | 'Od środka';
   startSeconds: number;
-  audioUrl?: string; // ObjectURL from uploaded MP3
+  audioUrl?: string; // Public Supabase Storage URL or local ObjectURL
+  storagePath?: string; // Path inside wigilijka-media bucket
   fileName?: string;
+}
+
+export interface CloudConfig {
+  questions?: QuizQuestion[] | null;
+  tracks?: MelodyTrack[] | null;
+  slideOverrides?: Record<string, SlideOverride> | null;
+  earlyWinnerLimit?: number;
+  updatedAt?: string;
 }
 
 export interface Player {
