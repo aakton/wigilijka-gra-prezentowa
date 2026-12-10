@@ -1,0 +1,86 @@
+@import "tailwindcss";
+
+:root {
+  /* Kolory główne */
+  --bordo: #2A0F12;
+  --krem: #F4EAD6;
+  --zloto: #E3BD78;
+  --butelkowa: #1F4A3A;
+
+  /* Kolory uzupełniające */
+  --noc: #1C0B0D;
+  --wino: #4A1D1F;
+  --ciemna-ziel: #14231E;
+  --tusz: #241012;
+  --papier: #F3E7D6;
+  --stare-zloto: #B07A32;
+  --ochra: #E0A03C;
+  --czerwien: #B8452F;
+  --poswiata: #F1A55A;
+}
+
+@layer base {
+  html, body, #root {
+    height: 100%;
+    font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+  }
+
+  .font-display {
+    font-family: 'Fraunces', Georgia, serif;
+  }
+
+  .font-mono-num {
+    font-family: 'JetBrains Mono', ui-monospace, monospace;
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* Custom animations */
+@keyframes floatSlow {
+  0%, 100% { transform: translateY(0px) rotate(0deg); }
+  50% { transform: translateY(-10px) rotate(1.5deg); }
+}
+
+@keyframes pulseGlow {
+  0%, 100% { filter: drop-shadow(0 0 12px rgba(227, 189, 120, 0.35)); }
+  50% { filter: drop-shadow(0 0 28px rgba(241, 165, 90, 0.75)); }
+}
+
+@keyframes spinSlow {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+.animate-float-slow {
+  animation: floatSlow 4.5s ease-in-out infinite;
+}
+
+.animate-pulse-glow {
+  animation: pulseGlow 2.8s ease-in-out infinite;
+}
+
+.animate-spin-slow {
+  animation: spinSlow 8s linear infinite;
+}
+
+/* Print styles for Bingo Card Generator */
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 10mm;
+  }
+  body {
+    background: #FFFFFF !important;
+    color: #241012 !important;
+  }
+  .no-print {
+    display: none !important;
+  }
+  .print-only {
+    display: block !important;
+  }
+  .bingo-sheet-page {
+    page-break-after: always;
+    break-after: page;
+  }
+}

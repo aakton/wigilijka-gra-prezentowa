@@ -1,0 +1,425 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { motion } from 'framer-motion';
+import { Check, Crown, Sparkles, Trophy, Wifi, WifiOff } from 'lucide-react';
+import { RealtimeChannel } from '@supabase/supabase-js';
+import { PLAYER_AVATARS } from '../data/gameData';
+import { createRoomChannel } from '../lib/supabase';
+import { HostSyncPayload } from '../types';
+import { StarGlyph } from './CustomArt';
+
+interface MobilePlayerProps {
+  roomCode: string;
+}
+
+const OPT_STYLES = [
+  { letter: 'A', bg: 'bg-[#B8452F]' },
+  { letter: 'B', bg: 'bg-[#1F4A3A]' },
+  { letter: 'C', bg: 'bg-[#B07A32]' },
+  { letter: 'D', bg: 'bg-[#4A1D1F]' },
+];
+
+export const MobilePlayer: React.FC<MobilePlayerProps> = ({ roomCode }) => {
+  const storageKey = `wigilijka-player-${roomCode}`;
+  const [playerId] = useState<string>(() => {
+    const saved = localStorage.getItem(storageKey);
+    if (saved) {
+      try {
+        return JSON.parse(saved).id;
+      } catch {
+        // ignore
+      }
+    }
+    return `p-${Math.random().toString(36).slice(2, 10)}`;
+  });
+
+  const [name, setName] = useState<string>(() => {
+    const saved = localStorage.getItem(storageKey);
+    if (saved) {
+      try {
+        return JSON.parse(saved).name || '';
+      } catch {
+        return '';
+      }
+    }
+    return '';
+  });
+
+  const [avatar, setAvatar] = useState<string>(() => {
+    const saved = localStorage.getItem(storageKey);
+    if (saved) {
+      try {
+        return JSON.parse(saved).avatar || PLAYER_AVATARS[0];
+      } catch {
+        return PLAYER_AVATARS[0];
+      }
+    }
+    return PLAYER_AVATARS[Math.floor(Math.random() * PLAYER_AVATARS.length)];
+  });
+
+  const [joined, setJoined] = useState<boolean>(() => {
+    const saved = localStorage.getItem(storageKey);
+    return Boolean(saved);
+  });
+
+  const [connected, setConnected] = useState(false);
+  const [syncState, setSyncState] = useState<HostSyncPayload | null>(null);
+  const [selectedAnswers, setSelectedAnswers] = useState<Record<number, number>>({});
+  const [timeLeft, setTimeLeft] = useState<number>(0);
+
+  const channelRef = useRef<RealtimeChannel | null>(null);
+
+  useEffect(() => {
+    const ch = createRoomChannel(roomCode);
+    channelRef.current = ch;
+
+    ch.on('broadcast', { event: 'host:sync' }, ({ payload }) => {
+      setSyncState(payload as HostSyncPayload);
+    });
+
+    ch.subscribe((status) => {
+      if (status === 'SUBSCRIBED') {
+        setConnected(true);
+        if (joined && name.trim()) {
+          ch.send({
+            type: 'broadcast',
+            event: 'player:join',
+            payload: { id: playerId, name: name.trim(), avatar, joinedAt: Date.now() },
+          });
+        }
+      } else {
+        setConnected(false);
+      }
+    });
+
+    return () => {
+      ch.unsubscribe();
+    };
+  }, [roomCode, joined, playerId, name, avatar]);
+
+  // Periodic heartbeat/re-join in lobby until host acknowledges us
+  useEffect(() => {
+    if (!connected || !joined || !name.trim()) return;
+    const acked = syncState?.playerResults?.[playerId];
+    if (acked) return;
+
+    const id = window.setInterval(() => {
+      channelRef.current?.send({
+        type: 'broadcast',
+        event: 'player:join',
+        payload: { id: playerId, name: name.trim(), avatar, joinedAt: Date.now() },
+      });
+    }, 2500);
+
+    return () => clearInterval(id);
+  }, [connected, joined, name, avatar, playerId, syncState]);
+
+  // Local countdown during question
+  useEffect(() => {
+    if (syncState?.phase !== 'question' || !syncState.question || !syncState.questionStartedAt) return;
+    const total = syncState.question.timeSeconds;
+    const started = syncState.questionStartedAt;
+
+    const tick = () => {
+      const elapsed = (Date.now() - started) / 1000;
+      setTimeLeft(Math.max(0, Math.ceil(total - elapsed)));
+    };
+    tick();
+    const id = window.setInterval(tick, 250);
+    return () => clearInterval(id);
+  }, [syncState?.phase, syncState?.questionIndex, syncState?.question, syncState?.questionStartedAt]);
+
+  const handleJoin = (e: React.FormEvent) => {
+    e.preventDefault();
+    const clean = name.trim().slice(0, 18);
+    if (!clean) return;
+    localStorage.setItem(storageKey, JSON.stringify({ id: playerId, name: clean, avatar }));
+    setJoined(true);
+    channelRef.current?.send({
+      type: 'broadcast',
+      event: 'player:join',
+      payload: { id: playerId, name: clean, avatar, joinedAt: Date.now() },
+    });
+  };
+
+  const submitAnswer = (optionIdx: number) => {
+    if (!syncState || syncState.phase !== 'question') return;
+    const qIdx = syncState.questionIndex;
+    if (selectedAnswers[qIdx] !== undefined) return;
+
+    setSelectedAnswers((prev) => ({ ...prev, [qIdx]: optionIdx }));
+    channelRef.current?.send({
+      type: 'broadcast',
+      event: 'player:answer',
+      payload: {
+        playerId,
+        questionIndex: qIdx,
+        answerIndex: optionIdx,
+        answeredAt: Date.now(),
+      },
+    });
+  };
+
+  const myResult = syncState?.playerResults?.[playerId];
+
+  // 1. Join Form
+  if (!joined) {
+    return (
+      <div className="min-h-screen flex flex-col items-center justify-center bg-gradient-to-b from-[#1C0B0D] via-[#2A0F12] to-[#14231E] px-5 py-8 text-[#F4EAD6]">
+        <StarGlyph className="h-12 w-12 mb-3 animate-pulse-glow" />
+        <p className="text-xs font-extrabold tracking-[0.25em] text-[#E3BD78] uppercase">
+          Idź w Wierze • Pokój {roomCode}
+        </p>
+        <h1 className="font-display text-4xl font-extrabold mt-1 text-center">
+          DOŁĄCZ DO <span className="text-[#E3BD78]">GRY!</span>
+        </h1>
+
+        <form
+          onSubmit={handleJoin}
+          className="mt-6 w-full max-w-sm rounded-3xl border-2 border-[#E3BD78]/60 bg-[#2A0F12]/90 p-6 shadow-2xl"
+        >
+          <label className="block text-xs font-extrabold uppercase tracking-wider text-[#E3BD78] mb-2">
+            Twoje imię / nick
+          </label>
+          <input
+            type="text"
+            required
+            maxLength={18}
+            placeholder="np. Kacper"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            className="w-full rounded-2xl border-2 border-[#E3BD78]/50 bg-[#1C0B0D] px-4 py-3.5 text-lg font-bold text-[#F4EAD6] placeholder:text-[#F4EAD6]/35 focus:border-[#E3BD78] focus:outline-none"
+          />
+
+          <label className="block text-xs font-extrabold uppercase tracking-wider text-[#E3BD78] mt-5 mb-2">
+            Wybierz ikonkę
+          </label>
+          <div className="grid grid-cols-5 gap-2">
+            {PLAYER_AVATARS.map((av) => (
+              <button
+                type="button"
+                key={av}
+                onClick={() => setAvatar(av)}
+                className={`flex h-12 items-center justify-center rounded-2xl text-2xl transition ${
+                  avatar === av
+                    ? 'bg-[#E3BD78] scale-105 ring-2 ring-[#F4EAD6]'
+                    : 'bg-[#1C0B0D]/80 border border-[#E3BD78]/25'
+                }`}
+              >
+                {av}
+              </button>
+            ))}
+          </div>
+
+          <button
+            type="submit"
+            disabled={!name.trim()}
+            className="mt-6 w-full rounded-2xl bg-[#E3BD78] py-4 text-lg font-extrabold text-[#241012] shadow-xl active:scale-95 transition disabled:opacity-40"
+          >
+            WBIEGAM DO GRY! 🎁
+          </button>
+        </form>
+      </div>
+    );
+  }
+
+  // Header bar for joined player
+  const HeaderBar = (
+    <div className="flex w-full items-center justify-between border-b border-[#E3BD78]/25 bg-[#1C0B0D]/80 px-4 py-3 backdrop-blur-md">
+      <div className="flex items-center gap-2 font-bold">
+        <span className="text-xl">{avatar}</span>
+        <span className="truncate max-w-[140px]">{name}</span>
+      </div>
+      <div className="flex items-center gap-2">
+        {myResult && (
+          <span className="rounded-full bg-[#E3BD78] px-3 py-0.5 font-mono-num text-xs font-extrabold text-[#241012]">
+            {myResult.score} pkt • #{myResult.rank}
+          </span>
+        )}
+        {connected ? (
+          <Wifi className="h-4 w-4 text-emerald-400" />
+        ) : (
+          <WifiOff className="h-4 w-4 text-amber-400 animate-pulse" />
+        )}
+      </div>
+    </div>
+  );
+
+  // 2. Question Active
+  if (syncState?.phase === 'question' && syncState.question) {
+    const qIdx = syncState.questionIndex;
+    const myChoice = selectedAnswers[qIdx];
+
+    return (
+      <div className="min-h-screen flex flex-col bg-gradient-to-b from-[#1C0B0D] via-[#2A0F12] to-[#14231E] text-[#F4EAD6]">
+        {HeaderBar}
+        <div className="flex flex-1 flex-col justify-between p-4 max-w-md mx-auto w-full">
+          <div className="flex items-center justify-between">
+            <span className="rounded-full bg-[#E3BD78]/20 border border-[#E3BD78]/40 px-3 py-1 font-mono-num text-xs font-bold text-[#E3BD78]">
+              PYTANIE {qIdx + 1}/{syncState.totalQuestions}
+            </span>
+            <span className="font-mono-num text-2xl font-extrabold text-[#E3BD78]">{timeLeft}s</span>
+          </div>
+
+          <div className="my-3 rounded-2xl border border-[#E3BD78]/40 bg-[#1C0B0D]/75 p-4 text-center">
+            <p className="font-display text-lg font-bold leading-snug">{syncState.question.question}</p>
+          </div>
+
+          {myChoice !== undefined ? (
+            <motion.div
+              initial={{ scale: 0.85, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              className="my-auto flex flex-col items-center rounded-3xl border-2 border-[#E3BD78] bg-[#1F4A3A]/80 p-8 text-center shadow-2xl"
+            >
+              <Check className="h-14 w-14 text-[#E3BD78] mb-2" />
+              <div className="font-display text-2xl font-extrabold text-[#F4EAD6]">
+                WYBRANO: {OPT_STYLES[myChoice].letter}
+              </div>
+              <p className="mt-1 text-sm text-[#F4EAD6]/75">Patrz na duży ekran!</p>
+            </motion.div>
+          ) : (
+            <div className="grid grid-cols-1 gap-3 my-auto">
+              {syncState.question.options.map((opt, idx) => (
+                <button
+                  key={idx}
+                  onClick={() => submitAnswer(idx)}
+                  className={`flex items-center gap-3 rounded-2xl border-2 border-[#F4EAD6]/35 p-4 text-left font-bold text-[#F4EAD6] shadow-lg active:scale-95 transition ${OPT_STYLES[idx].bg}`}
+                >
+                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#1C0B0D]/75 font-mono-num text-xl font-extrabold text-[#E3BD78]">
+                    {OPT_STYLES[idx].letter}
+                  </span>
+                  <span className="text-base leading-tight">{opt}</span>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  // 3. Reveal screen on phone
+  if (syncState?.phase === 'reveal') {
+    const qIdx = syncState.questionIndex;
+    const answered = selectedAnswers[qIdx] !== undefined;
+    const isCorrect = myResult?.lastCorrect;
+
+    return (
+      <div className="min-h-screen flex flex-col bg-gradient-to-b from-[#1C0B0D] via-[#2A0F12] to-[#14231E] text-[#F4EAD6]">
+        {HeaderBar}
+        <div className="flex flex-1 flex-col items-center justify-center p-6 text-center">
+          <motion.div
+            initial={{ scale: 0.8, opacity: 0 }}
+            animate={{ scale: 1, opacity: 1 }}
+            className={`w-full max-w-sm rounded-3xl border-2 p-8 shadow-2xl ${
+              isCorrect
+                ? 'border-[#E3BD78] bg-[#1F4A3A]/90'
+                : 'border-[#F4EAD6]/30 bg-[#4A1D1F]/90'
+            }`}
+          >
+            <div className="text-5xl mb-3">{isCorrect ? '🔥' : answered ? '😅' : '⏰'}</div>
+            <h2 className="font-display text-3xl font-extrabold text-[#F4EAD6]">
+              {isCorrect ? 'BRAWO!' : answered ? 'PUDŁO!' : 'CZAS MINĄŁ!'}
+            </h2>
+            {isCorrect && myResult?.lastPoints ? (
+              <p className="mt-2 font-mono-num text-2xl font-extrabold text-[#E3BD78]">
+                +{myResult.lastPoints} pkt
+              </p>
+            ) : null}
+            {myResult && (
+              <div className="mt-5 rounded-2xl bg-[#1C0B0D]/60 px-4 py-3 font-mono-num text-sm">
+                Twoje miejsce: <strong className="text-[#E3BD78]">#{myResult.rank}</strong> z {syncState.totalPlayers}
+              </div>
+            )}
+          </motion.div>
+        </div>
+      </div>
+    );
+  }
+
+  // 4. Podium screen on phone
+  if (syncState?.phase === 'podium') {
+    const rank = myResult?.rank ?? 99;
+    const wonTwo = rank <= 3;
+    const wonOne = rank > 3 && rank <= 10;
+
+    return (
+      <div className="min-h-screen flex flex-col bg-gradient-to-b from-[#1C0B0D] via-[#2A0F12] to-[#14231E] text-[#F4EAD6]">
+        {HeaderBar}
+        <div className="flex flex-1 flex-col items-center justify-center p-6 text-center">
+          <Trophy className="h-16 w-16 text-[#E3BD78] mb-3 animate-bounce" />
+          <h2 className="font-display text-4xl font-extrabold text-[#E3BD78]">KONIEC QUIZU!</h2>
+          {myResult && (
+            <div className="mt-6 w-full max-w-sm rounded-3xl border-2 border-[#E3BD78] bg-[#2A0F12]/90 p-7 shadow-2xl">
+              <div className="font-mono-num text-sm uppercase tracking-widest text-[#E3BD78]">
+                TWOJE MIEJSCE
+              </div>
+              <div className="font-mono-num text-6xl font-extrabold text-[#F4EAD6] my-2">
+                #{myResult.rank}
+              </div>
+              <div className="font-mono-num text-lg text-[#E3BD78]">{myResult.score} punktów</div>
+
+              {wonTwo ? (
+                <div className="mt-5 rounded-2xl bg-[#E3BD78] p-3 font-extrabold text-[#241012]">
+                  🎁🎁 TOP 3! ZGARNIASZ 2 PREZENTY!
+                </div>
+              ) : wonOne ? (
+                <div className="mt-5 rounded-2xl bg-[#1F4A3A] border border-[#E3BD78] p-3 font-extrabold text-[#F4EAD6]">
+                  🎁 TOP 10! ZGARNIASZ PREZENT!
+                </div>
+              ) : (
+                <div className="mt-5 rounded-2xl bg-[#1C0B0D]/70 p-3 text-sm text-[#F4EAD6]/80">
+                  Walcz dalej w kolejnych grach i komunikatach!
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  // 5. Lobby / Waiting View
+  return (
+    <div className="min-h-screen flex flex-col bg-gradient-to-b from-[#1C0B0D] via-[#2A0F12] to-[#14231E] text-[#F4EAD6]">
+      {HeaderBar}
+      <div className="flex flex-1 flex-col items-center justify-center p-6 text-center">
+        <motion.div
+          animate={{ y: [0, -8, 0] }}
+          transition={{ duration: 2.5, repeat: Infinity }}
+          className="mb-4 text-6xl"
+        >
+          {avatar}
+        </motion.div>
+        <h2 className="font-display text-3xl font-extrabold text-[#F4EAD6]">
+          JESTEŚ W GRZE, <span className="text-[#E3BD78]">{name}!</span>
+        </h2>
+
+        {myResult?.isEarlyWinner && (
+          <div className="mt-4 flex items-center gap-2 rounded-2xl bg-[#E3BD78] px-5 py-3 text-sm font-extrabold text-[#241012] shadow-xl">
+            <Crown className="h-5 w-5" /> SZYBKIE PALCE (#{myResult.joinOrder})! Zgarniasz bonus!
+          </div>
+        )}
+
+        <div className="mt-6 w-full max-w-sm rounded-3xl border border-[#E3BD78]/40 bg-[#1C0B0D]/70 p-6">
+          <Sparkles className="h-7 w-7 text-[#E3BD78] mx-auto mb-2 animate-spin-slow" />
+          <p className="text-base font-semibold text-[#F4EAD6]/90">
+            Patrz na duży ekran i baw się dobrze!
+          </p>
+          <p className="mt-2 text-xs text-[#F4EAD6]/60">
+            Gdy na ekranie zacznie się <strong>Rapid Quiz + QR</strong>, tutaj natychmiast pojawią się przyciski A / B / C / D.
+          </p>
+        </div>
+
+        <button
+          onClick={() => {
+            localStorage.removeItem(storageKey);
+            setJoined(false);
+          }}
+          className="mt-8 text-xs font-bold uppercase tracking-widest text-[#F4EAD6]/40 underline"
+        >
+          Zmień nick
+        </button>
+      </div>
+    </div>
+  );
+};

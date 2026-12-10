@@ -1,0 +1,271 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { motion } from 'framer-motion';
+import confetti from 'canvas-confetti';
+import { Disc3, Eye, Music2, Pause, Play, Settings2, SkipForward, Volume2 } from 'lucide-react';
+import { MelodyTrack } from '../../types';
+import { sound } from '../../lib/sound';
+
+interface MelodySlideProps {
+  subStep: number; // 0 = splash, 1 = active round player
+  tracks: MelodyTrack[];
+  onNextStep: () => void;
+  onOpenTrackManager: () => void;
+}
+
+export const MelodySlide: React.FC<MelodySlideProps> = ({
+  subStep,
+  tracks,
+  onNextStep,
+  onOpenTrackManager,
+}) => {
+  const [roundIdx, setRoundIdx] = useState(0);
+  const [revealed, setRevealed] = useState(false);
+  const [playingAudio, setPlayingAudio] = useState(false);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+
+  const currentTrack = tracks[roundIdx] ?? tracks[0];
+
+  // Stop audio on unmount or slide change
+  useEffect(() => {
+    return () => {
+      if (audioRef.current) {
+        audioRef.current.pause();
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    setRevealed(false);
+    setPlayingAudio(false);
+    if (audioRef.current) {
+      audioRef.current.pause();
+      audioRef.current.currentTime = 0;
+    }
+  }, [roundIdx, subStep]);
+
+  const togglePlay = () => {
+    if (!currentTrack?.audioUrl) {
+      // Visual pulse mode for external Spotify/DJ playback
+      setPlayingAudio((p) => !p);
+      return;
+    }
+    if (!audioRef.current) {
+      audioRef.current = new Audio(currentTrack.audioUrl);
+    } else if (audioRef.current.src !== currentTrack.audioUrl) {
+      audioRef.current.src = currentTrack.audioUrl;
+    }
+
+    const audio = audioRef.current;
+    if (playingAudio) {
+      audio.pause();
+      setPlayingAudio(false);
+    } else {
+      if (audio.currentTime < 0.5 && currentTrack.startMode === 'Od środka') {
+        audio.currentTime = currentTrack.startSeconds || 35;
+      }
+      audio.play().catch(() => {});
+      setPlayingAudio(true);
+    }
+  };
+
+  const handleReveal = () => {
+    setRevealed(true);
+    sound.playFanfare();
+    confetti({
+      particleCount: 45,
+      spread: 70,
+      origin: { y: 0.65 },
+      colors: ['#E3BD78', '#F4EAD6', '#B8452F'],
+    });
+  };
+
+  const nextRound = () => {
+    if (roundIdx < tracks.length - 1) {
+      setRoundIdx((i) => i + 1);
+    }
+  };
+
+  if (subStep === 0) {
+    return (
+      <div className="flex h-full w-full flex-col items-center justify-center px-6 text-center">
+        <motion.div
+          initial={{ opacity: 0, y: -12 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="mb-4 rounded-full bg-[#E3BD78] px-5 py-1.5 text-sm font-extrabold tracking-[0.22em] text-[#241012] uppercase"
+        >
+          MINIGIERKA #2 • 5 MINUT
+        </motion.div>
+
+        <motion.h2
+          initial={{ opacity: 0, scale: 0.9 }}
+          animate={{ opacity: 1, scale: 1 }}
+          className="font-display text-5xl sm:text-6xl md:text-8xl font-extrabold text-[#F4EAD6]"
+        >
+          JAKA TO <span className="text-[#E3BD78]">MELODIA?</span>
+        </motion.h2>
+
+        <div className="mt-8 grid max-w-4xl grid-cols-1 gap-5 md:grid-cols-3">
+          {[
+            { icon: '🎵', title: 'SŁUCHASZ HITA', text: 'Puszczamy kawałek od początku albo ze środka!' },
+            { icon: '🔔', title: 'SPRINT + DZWONEK', text: 'Kto pierwszy dobiegnie i zadzwoni — odpowiada!' },
+            { icon: '⭐', title: 'PODWÓJNY BONUS', text: 'Znasz tytuł I wykonawcę? Zgarniasz ekstra prezent!' },
+          ].map((item, idx) => (
+            <motion.div
+              key={item.title}
+              initial={{ opacity: 0, y: 24 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ delay: 0.15 + idx * 0.12 }}
+              className="rounded-3xl border-2 border-[#E3BD78]/45 bg-[#14231E]/85 p-6 shadow-2xl backdrop-blur-md"
+            >
+              <div className="text-5xl mb-3">{item.icon}</div>
+              <div className="font-display text-xl font-extrabold text-[#E3BD78]">{item.title}</div>
+              <div className="mt-1.5 text-base font-medium text-[#F4EAD6]/85">{item.text}</div>
+            </motion.div>
+          ))}
+        </div>
+
+        <div className="mt-8 flex flex-wrap items-center justify-center gap-4">
+          <button
+            onClick={onNextStep}
+            className="flex items-center gap-3 rounded-2xl bg-[#E3BD78] px-8 py-4 text-xl font-extrabold text-[#241012] shadow-xl hover:bg-[#F4EAD6] transition cursor-pointer"
+          >
+            <Play className="h-6 w-6 fill-current" /> ZACZYNAMY RUNDY (lub pilotem →)
+          </button>
+          <button
+            onClick={onOpenTrackManager}
+            className="flex items-center gap-2 rounded-2xl border-2 border-[#E3BD78]/50 bg-[#2A0F12]/80 px-5 py-4 text-base font-bold text-[#F4EAD6] hover:bg-[#4A1D1F] transition cursor-pointer"
+          >
+            <Settings2 className="h-5 w-5 text-[#E3BD78]" /> Wgraj własne MP3 / Edytuj
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex h-full w-full flex-col items-center justify-center px-6 md:px-12">
+      <div className="w-full max-w-4xl rounded-[2.5rem] border-2 border-[#E3BD78]/60 bg-[#2A0F12]/85 p-8 md:p-12 text-center shadow-2xl backdrop-blur-xl">
+        {/* Top bar */}
+        <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
+          <span className="rounded-full bg-[#E3BD78] px-4 py-1 font-mono-num text-sm font-extrabold text-[#241012]">
+            RUNDA {roundIdx + 1} / {tracks.length}
+          </span>
+          <span className="rounded-full border border-[#E3BD78]/40 bg-[#1F4A3A] px-4 py-1 text-xs font-extrabold uppercase tracking-widest text-[#F4EAD6]">
+            {currentTrack?.startMode === 'Od środka'
+              ? `⚡ Od środka (${currentTrack.startSeconds}s)`
+              : '🎵 Od początku'}
+          </span>
+          <button
+            onClick={onOpenTrackManager}
+            className="inline-flex items-center gap-1.5 rounded-full border border-[#F4EAD6]/25 px-3 py-1 text-xs font-bold text-[#F4EAD6]/80 hover:bg-[#4A1D1F] cursor-pointer"
+          >
+            <Settings2 className="h-3.5 w-3.5 text-[#E3BD78]" /> Pliki MP3
+          </button>
+        </div>
+
+        {/* Spinning Vinyl & Equalizer */}
+        <div className="my-4 flex flex-col items-center justify-center">
+          <div className="relative flex items-center justify-center">
+            <motion.div
+              animate={playingAudio ? { rotate: 360 } : {}}
+              transition={{ duration: 4, repeat: Infinity, ease: 'linear' }}
+              className="flex h-40 w-40 md:h-48 md:w-48 items-center justify-center rounded-full border-4 border-[#E3BD78] bg-[#1C0B0D] shadow-[0_0_50px_rgba(227,189,120,0.3)]"
+            >
+              <Disc3 className="h-32 w-32 text-[#4A1D1F]" />
+              <div className="absolute flex h-14 w-14 items-center justify-center rounded-full bg-[#E3BD78] text-[#241012]">
+                <Music2 className="h-7 w-7" />
+              </div>
+            </motion.div>
+          </div>
+
+          {/* Animated Sound Bars */}
+          <div className="mt-6 flex h-12 items-end justify-center gap-1.5">
+            {Array.from({ length: 18 }).map((_, i) => (
+              <motion.div
+                key={i}
+                animate={
+                  playingAudio
+                    ? { height: ['18%', `${45 + ((i * 23) % 55)}%`, '22%'] }
+                    : { height: '20%' }
+                }
+                transition={{
+                  duration: 0.45 + (i % 5) * 0.12,
+                  repeat: Infinity,
+                  repeatType: 'reverse',
+                }}
+                className="w-2.5 rounded-full bg-gradient-to-t from-[#B07A32] to-[#E3BD78]"
+              />
+            ))}
+          </div>
+        </div>
+
+        {/* Mystery vs Revealed Title */}
+        <div className="mt-6 min-h-[115px] flex flex-col items-center justify-center">
+          {revealed ? (
+            <motion.div
+              initial={{ scale: 0.8, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              className="rounded-3xl border-2 border-[#E3BD78] bg-[#1F4A3A]/90 px-8 py-5 shadow-xl"
+            >
+              <div className="text-xs font-extrabold uppercase tracking-[0.25em] text-[#E3BD78]">
+                ODPOWIEDŹ (+BONUS ZA WYKONAWCĘ!)
+              </div>
+              <div className="font-display text-3xl md:text-5xl font-extrabold text-[#F4EAD6] mt-1">
+                {currentTrack?.title}
+              </div>
+              <div className="text-xl font-bold text-[#E3BD78] mt-1">
+                {currentTrack?.artist}
+              </div>
+            </motion.div>
+          ) : (
+            <div className="rounded-3xl border border-dashed border-[#E3BD78]/45 bg-[#1C0B0D]/60 px-8 py-5">
+              <div className="font-display text-3xl md:text-4xl font-extrabold text-[#E3BD78]">
+                ❓ CO TO ZA UTWÓR?
+              </div>
+              <div className="mt-2 text-base text-[#F4EAD6]/75">
+                {currentTrack?.audioUrl
+                  ? `Wgrany plik: ${currentTrack.fileName}`
+                  : 'Tryb DJ / Spotify — puść muzykę i obserwuj, kto pierwszy biegnie po dzwonek!'}
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* Controls */}
+        <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
+          <button
+            onClick={togglePlay}
+            className="flex items-center gap-2.5 rounded-2xl bg-[#E3BD78] px-6 py-3.5 text-lg font-extrabold text-[#241012] shadow-lg hover:bg-[#F4EAD6] transition cursor-pointer"
+          >
+            {playingAudio ? <Pause className="h-5 w-5" /> : <Volume2 className="h-5 w-5" />}
+            {currentTrack?.audioUrl
+              ? playingAudio
+                ? 'Zatrzymaj MP3'
+                : 'Puść MP3'
+              : playingAudio
+                ? 'Zatrzymaj wizualizer'
+                : 'Włącz wizualizer'}
+          </button>
+
+          {!revealed && (
+            <button
+              onClick={handleReveal}
+              className="flex items-center gap-2 rounded-2xl border-2 border-[#E3BD78] bg-[#1F4A3A] px-6 py-3.5 text-lg font-extrabold text-[#F4EAD6] hover:bg-[#E3BD78] hover:text-[#241012] transition cursor-pointer"
+            >
+              <Eye className="h-5 w-5" /> Odkryj odpowiedź
+            </button>
+          )}
+
+          {roundIdx < tracks.length - 1 && (
+            <button
+              onClick={nextRound}
+              className="flex items-center gap-2 rounded-2xl border border-[#F4EAD6]/30 bg-[#4A1D1F] px-6 py-3.5 text-lg font-bold text-[#F4EAD6] hover:bg-[#E3BD78] hover:text-[#241012] transition cursor-pointer"
+            >
+              Następna runda <SkipForward className="h-5 w-5" />
+            </button>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+};

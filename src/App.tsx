@@ -1,0 +1,681 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
+import {
+  ChevronLeft,
+  ChevronRight,
+  LayoutGrid,
+  Maximize2,
+  Minimize2,
+  Printer,
+  Volume2,
+  VolumeX,
+  X,
+} from 'lucide-react';
+import { RealtimeChannel } from '@supabase/supabase-js';
+import {
+  DEFAULT_MELODY_TRACKS,
+  DEFAULT_QUIZ_QUESTIONS,
+  SLIDES,
+} from './data/gameData';
+import { createRoomChannel } from './lib/supabase';
+import { sound } from './lib/sound';
+import {
+  HostSyncPayload,
+  MelodyTrack,
+  Player,
+  QuizPhase,
+  QuizQuestion,
+  SlideItem,
+} from './types';
+import { LedBackground } from './components/LedBackground';
+import { IntroSlide, QrJoinSlide, RulesSlide } from './components/slides/IntroSlides';
+import { KomunikatSlide } from './components/slides/KomunikatSlide';
+import { BingoRushSlide } from './components/slides/BingoRushSlide';
+import { MelodySlide } from './components/slides/MelodySlide';
+import { QuizSlide } from './components/slides/QuizSlide';
+import { DiceSlide } from './components/slides/DiceSlide';
+import { FinaleSlide } from './components/slides/FinaleSlide';
+import { MobilePlayer } from './components/MobilePlayer';
+import { BingoPrintModal } from './components/BingoPrintModal';
+import {
+  QuizEditorModal,
+  SlideGridModal,
+  TrackManagerModal,
+} from './components/PresenterTools';
+
+function generateRoomCode(): string {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  let res = '';
+  for (let i = 0; i < 4; i++) {
+    res += chars[Math.floor(Math.random() * chars.length)];
+  }
+  return res;
+}
+
+export function App() {
+  // Check if mobile player joined via QR (?room=XXXX)
+  const roomQuery = useMemo(() => {
+    const params = new URLSearchParams(window.location.search);
+    return params.get('room')?.trim().toUpperCase() || null;
+  }, []);
+
+  if (roomQuery) {
+    return <MobilePlayer roomCode={roomQuery} />;
+  }
+
+  return <HostPresentation />;
+}
+
+const HostPresentation: React.FC = () => {
+  const [slideIndex, setSlideIndex] = useState(0);
+  const [subStep, setSubStep] = useState(0);
+  const [blackout, setBlackout] = useState(false);
+  const [muted, setMuted] = useState(false);
+  const [isFullscreen, setIsFullscreen] = useState(false);
+
+  // Modals / Drawers
+  const [showGrid, setShowGrid] = useState(false);
+  const [showPrintBingo, setShowPrintBingo] = useState(false);
+  const [showQuizEditor, setShowQuizEditor] = useState(false);
+  const [showTrackManager, setShowTrackManager] = useState(false);
+  const [bonusOverlay, setBonusOverlay] = useState<SlideItem | null>(null);
+
+  // Room & Realtime state
+  const [roomCode, setRoomCode] = useState<string>(() => {
+    return localStorage.getItem('wigilijka-room-code') || generateRoomCode();
+  });
+  const [earlyWinnerLimit, setEarlyWinnerLimit] = useState<number>(5);
+  const [connected, setConnected] = useState(false);
+  const [players, setPlayers] = useState<Player[]>([]);
+
+  // Quiz & Melody configurable content
+  const [questions, setQuestions] = useState<QuizQuestion[]>(() => {
+    const saved = localStorage.getItem('wigilijka-quiz-questions');
+    if (saved) {
+      try {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+      } catch {
+        // fallback
+      }
+    }
+    return DEFAULT_QUIZ_QUESTIONS;
+  });
+
+  const [tracks, setTracks] = useState<MelodyTrack[]>(DEFAULT_MELODY_TRACKS);
+
+  // Quiz runtime state
+  const [quizPhase, setQuizPhase] = useState<QuizPhase>('lobby');
+  const [questionIndex, setQuestionIndex] = useState(0);
+  const [questionStartedAt, setQuestionStartedAt] = useState(0);
+
+  const channelRef = useRef<RealtimeChannel | null>(null);
+  const currentSlide = SLIDES[slideIndex];
+
+  useEffect(() => {
+    localStorage.setItem('wigilijka-room-code', roomCode);
+  }, [roomCode]);
+
+  const joinUrl = useMemo(() => {
+    return `${window.location.origin}${window.location.pathname}?room=${roomCode}`;
+  }, [roomCode]);
+
+  // Keep refs for realtime callbacks
+  const stateRef = useRef({
+    players,
+    quizPhase,
+    questionIndex,
+    questionStartedAt,
+    questions,
+    earlyWinnerLimit,
+    roomCode,
+  });
+  stateRef.current = {
+    players,
+    quizPhase,
+    questionIndex,
+    questionStartedAt,
+    questions,
+    earlyWinnerLimit,
+    roomCode,
+  };
+
+  const buildSyncPayload = useCallback((): HostSyncPayload => {
+    const s = stateRef.current;
+    const sorted = [...s.players].sort((a, b) => b.score - a.score || a.joinOrder - b.joinOrder);
+    const rankMap: Record<string, number> = {};
+    sorted.forEach((p, i) => {
+      rankMap[p.id] = i + 1;
+    });
+
+    const playerResults: HostSyncPayload['playerResults'] = {};
+    for (const p of s.players) {
+      playerResults[p.id] = {
+        joinOrder: p.joinOrder,
+        isEarlyWinner: p.isEarlyWinner,
+        score: p.score,
+        rank: rankMap[p.id] ?? 99,
+        lastCorrect: p.lastCorrect,
+        lastPoints: p.lastPoints,
+      };
+    }
+
+    const q = s.questions[s.questionIndex];
+    return {
+      roomCode: s.roomCode,
+      phase: s.quizPhase,
+      questionIndex: s.questionIndex,
+      totalQuestions: s.questions.length,
+      question: q
+        ? {
+            question: q.question,
+            options: q.options,
+            timeSeconds: q.timeSeconds,
+            category: q.category,
+          }
+        : undefined,
+      correctIndex: s.quizPhase === 'reveal' && q ? q.correctIndex : undefined,
+      questionStartedAt: s.questionStartedAt,
+      earlyWinnerLimit: s.earlyWinnerLimit,
+      totalPlayers: s.players.length,
+      leaderboard: sorted.slice(0, 10).map((p, idx) => ({
+        id: p.id,
+        name: p.name,
+        avatar: p.avatar,
+        score: p.score,
+        rank: idx + 1,
+        isEarlyWinner: p.isEarlyWinner,
+      })),
+      playerResults,
+    };
+  }, []);
+
+  const broadcastSync = useCallback(() => {
+    if (!channelRef.current) return;
+    channelRef.current.send({
+      type: 'broadcast',
+      event: 'host:sync',
+      payload: buildSyncPayload(),
+    });
+  }, [buildSyncPayload]);
+
+  // Connect Supabase Realtime channel
+  useEffect(() => {
+    const ch = createRoomChannel(roomCode);
+    channelRef.current = ch;
+
+    ch.on('broadcast', { event: 'player:join' }, ({ payload }) => {
+      const incoming = payload as { id: string; name: string; avatar: string; joinedAt: number };
+      if (!incoming?.id || !incoming?.name) return;
+
+      setPlayers((prev) => {
+        const exists = prev.find((p) => p.id === incoming.id);
+        if (exists) {
+          return prev.map((p) =>
+            p.id === incoming.id ? { ...p, name: incoming.name, avatar: incoming.avatar } : p
+          );
+        }
+        const order = prev.length + 1;
+        const isEarlyWinner = order <= stateRef.current.earlyWinnerLimit;
+        sound.playPlayerJoin();
+        return [
+          ...prev,
+          {
+            id: incoming.id,
+            name: incoming.name,
+            avatar: incoming.avatar,
+            joinedAt: incoming.joinedAt || Date.now(),
+            joinOrder: order,
+            isEarlyWinner,
+            score: 0,
+            streak: 0,
+            answers: {},
+          },
+        ];
+      });
+    });
+
+    ch.on('broadcast', { event: 'player:answer' }, ({ payload }) => {
+      const ans = payload as {
+        playerId: string;
+        questionIndex: number;
+        answerIndex: number;
+        answeredAt: number;
+      };
+      const s = stateRef.current;
+      if (s.quizPhase !== 'question' || ans.questionIndex !== s.questionIndex) return;
+      const q = s.questions[s.questionIndex];
+      if (!q) return;
+
+      setPlayers((prev) =>
+        prev.map((p) => {
+          if (p.id !== ans.playerId) return p;
+          if (p.answers[ans.questionIndex] !== undefined) return p;
+
+          const correct = ans.answerIndex === q.correctIndex;
+          const elapsedSec = Math.max(0, (Date.now() - s.questionStartedAt) / 1000);
+          const ratio = Math.max(0, 1 - elapsedSec / q.timeSeconds);
+          const points = correct ? Math.round(500 + 500 * ratio) : 0;
+
+          return {
+            ...p,
+            score: p.score + points,
+            streak: correct ? p.streak + 1 : 0,
+            lastCorrect: correct,
+            lastPoints: points,
+            answers: {
+              ...p.answers,
+              [ans.questionIndex]: {
+                option: ans.answerIndex,
+                points,
+                correct,
+                answeredAt: ans.answeredAt,
+              },
+            },
+          };
+        })
+      );
+    });
+
+    ch.subscribe((status) => {
+      setConnected(status === 'SUBSCRIBED');
+    });
+
+    return () => {
+      ch.unsubscribe();
+    };
+  }, [roomCode]);
+
+  // Broadcast state whenever players or quiz state changes, plus every 3s heartbeat
+  useEffect(() => {
+    if (!connected) return;
+    broadcastSync();
+  }, [connected, players, quizPhase, questionIndex, questionStartedAt, earlyWinnerLimit, broadcastSync]);
+
+  useEffect(() => {
+    if (!connected) return;
+    const id = window.setInterval(broadcastSync, 3000);
+    return () => clearInterval(id);
+  }, [connected, broadcastSync]);
+
+  // Quiz phase handlers
+  const handleStartQuiz = useCallback(() => {
+    setQuestionIndex(0);
+    setQuizPhase('question');
+    setQuestionStartedAt(Date.now());
+    sound.playTimerStart();
+  }, []);
+
+  const handleShowReveal = useCallback(() => {
+    setQuizPhase((prev) => {
+      if (prev === 'question') {
+        sound.playTimerEnd();
+        return 'reveal';
+      }
+      return prev;
+    });
+  }, []);
+
+  const handleNextQuestion = useCallback(() => {
+    if (questionIndex < questions.length - 1) {
+      setQuestionIndex((i) => i + 1);
+      setQuizPhase('question');
+      setQuestionStartedAt(Date.now());
+      sound.playTimerStart();
+    } else {
+      setQuizPhase('podium');
+    }
+  }, [questionIndex, questions.length]);
+
+  const handleResetQuiz = useCallback(() => {
+    setPlayers((prev) =>
+      prev.map((p) => ({
+        ...p,
+        score: 0,
+        streak: 0,
+        lastCorrect: undefined,
+        lastPoints: undefined,
+        answers: {},
+      }))
+    );
+    setQuestionIndex(0);
+    setQuizPhase('lobby');
+  }, []);
+
+  // Navigation (Presenter Clicker & Buttons)
+  const goToSlide = useCallback((idx: number) => {
+    const clamped = Math.max(0, Math.min(SLIDES.length - 1, idx));
+    setSlideIndex(clamped);
+    setSubStep(0);
+    sound.playSlideWhoosh();
+  }, []);
+
+  const handleNext = useCallback(() => {
+    if (bonusOverlay) {
+      setBonusOverlay(null);
+      return;
+    }
+
+    if (
+      (currentSlide.kind === 'bingo_rush' ||
+        currentSlide.kind === 'jaka_to_melodia' ||
+        currentSlide.kind === 'rzucanie_kostka') &&
+      subStep === 0
+    ) {
+      setSubStep(1);
+      sound.playSlideWhoosh();
+      return;
+    }
+
+    if (currentSlide.kind === 'quiz_qr') {
+      if (quizPhase === 'lobby') {
+        handleStartQuiz();
+        return;
+      }
+      if (quizPhase === 'question') {
+        handleShowReveal();
+        return;
+      }
+      if (quizPhase === 'reveal') {
+        handleNextQuestion();
+        return;
+      }
+    }
+
+    if (slideIndex < SLIDES.length - 1) {
+      goToSlide(slideIndex + 1);
+    }
+  }, [
+    bonusOverlay,
+    currentSlide.kind,
+    subStep,
+    quizPhase,
+    slideIndex,
+    goToSlide,
+    handleStartQuiz,
+    handleShowReveal,
+    handleNextQuestion,
+  ]);
+
+  const handlePrev = useCallback(() => {
+    if (bonusOverlay) {
+      setBonusOverlay(null);
+      return;
+    }
+
+    if (subStep > 0) {
+      setSubStep(0);
+      sound.playSlideWhoosh();
+      return;
+    }
+
+    if (slideIndex > 0) {
+      goToSlide(slideIndex - 1);
+    }
+  }, [bonusOverlay, subStep, slideIndex, goToSlide]);
+
+  const toggleFullscreen = useCallback(() => {
+    if (!document.fullscreenElement) {
+      document.documentElement.requestFullscreen().catch(() => {});
+      setIsFullscreen(true);
+    } else {
+      document.exitFullscreen().catch(() => {});
+      setIsFullscreen(false);
+    }
+  }, []);
+
+  const toggleMute = useCallback(() => {
+    setMuted((m) => {
+      sound.muted = !m;
+      return !m;
+    });
+  }, []);
+
+  // Global keyboard listener for Presenter Clicker
+  useEffect(() => {
+    const anyModalOpen = showGrid || showPrintBingo || showQuizEditor || showTrackManager;
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLSelectElement) {
+        return;
+      }
+
+      if (e.key === 'Escape') {
+        setShowGrid(false);
+        setShowPrintBingo(false);
+        setShowQuizEditor(false);
+        setShowTrackManager(false);
+        setBonusOverlay(null);
+        return;
+      }
+
+      if (anyModalOpen) return;
+
+      if (
+        e.key === 'ArrowRight' ||
+        e.key === 'PageDown' ||
+        e.key === ' ' ||
+        e.key === 'Enter'
+      ) {
+        e.preventDefault();
+        handleNext();
+      } else if (
+        e.key === 'ArrowLeft' ||
+        e.key === 'PageUp' ||
+        e.key === 'Backspace'
+      ) {
+        e.preventDefault();
+        handlePrev();
+      } else if (e.key.toLowerCase() === 'b' || e.key === '.') {
+        e.preventDefault();
+        setBlackout((b) => !b);
+      } else if (e.key.toLowerCase() === 'f') {
+        e.preventDefault();
+        toggleFullscreen();
+      } else if (e.key.toLowerCase() === 'm') {
+        e.preventDefault();
+        toggleMute();
+      } else if (e.key.toLowerCase() === 'g') {
+        e.preventDefault();
+        setShowGrid((g) => !g);
+      } else if (e.key.toLowerCase() === 's') {
+        // Force advance to next slide
+        e.preventDefault();
+        if (slideIndex < SLIDES.length - 1) goToSlide(slideIndex + 1);
+      }
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [
+    showGrid,
+    showPrintBingo,
+    showQuizEditor,
+    showTrackManager,
+    handleNext,
+    handlePrev,
+    toggleFullscreen,
+    toggleMute,
+    slideIndex,
+    goToSlide,
+  ]);
+
+  const activeSlide = bonusOverlay ?? currentSlide;
+
+  return (
+    <div className="relative flex h-screen w-screen flex-col overflow-hidden select-none">
+      <LedBackground mood={activeSlide.mood} blackout={blackout} />
+
+      {/* Main Slide Stage */}
+      <main className="relative flex-1 overflow-hidden">
+        <AnimatePresence mode="wait">
+          <motion.div
+            key={activeSlide.id}
+            initial={{ opacity: 0, x: 45 }}
+            animate={{ opacity: 1, x: 0 }}
+            exit={{ opacity: 0, x: -45 }}
+            transition={{ duration: 0.35, ease: 'easeOut' }}
+            className="h-full w-full"
+          >
+            {activeSlide.kind === 'intro' && <IntroSlide />}
+            {activeSlide.kind === 'rules' && <RulesSlide />}
+            {activeSlide.kind === 'qr_join' && (
+              <QrJoinSlide
+                joinUrl={joinUrl}
+                roomCode={roomCode}
+                players={players}
+                earlyWinnerLimit={earlyWinnerLimit}
+                connected={connected}
+              />
+            )}
+            {activeSlide.kind === 'komunikat' && <KomunikatSlide slide={activeSlide} />}
+            {activeSlide.kind === 'bingo_rush' && (
+              <BingoRushSlide
+                subStep={subStep}
+                onNextStep={() => setSubStep(1)}
+                onOpenPrintBingo={() => setShowPrintBingo(true)}
+              />
+            )}
+            {activeSlide.kind === 'jaka_to_melodia' && (
+              <MelodySlide
+                subStep={subStep}
+                tracks={tracks}
+                onNextStep={() => setSubStep(1)}
+                onOpenTrackManager={() => setShowTrackManager(true)}
+              />
+            )}
+            {activeSlide.kind === 'quiz_qr' && (
+              <QuizSlide
+                questions={questions}
+                players={players}
+                phase={quizPhase}
+                questionIndex={questionIndex}
+                questionStartedAt={questionStartedAt}
+                joinUrl={joinUrl}
+                roomCode={roomCode}
+                onStartQuiz={handleStartQuiz}
+                onShowReveal={handleShowReveal}
+                onNextQuestion={handleNextQuestion}
+                onResetQuiz={handleResetQuiz}
+                onOpenEditor={() => setShowQuizEditor(true)}
+                onAdvanceSlide={() => goToSlide(slideIndex + 1)}
+              />
+            )}
+            {activeSlide.kind === 'rzucanie_kostka' && (
+              <DiceSlide subStep={subStep} onNextStep={() => setSubStep(1)} />
+            )}
+            {activeSlide.kind === 'finale' && <FinaleSlide />}
+          </motion.div>
+        </AnimatePresence>
+
+        {/* Close Bonus Overlay button if bonus is active */}
+        {bonusOverlay && (
+          <button
+            onClick={() => setBonusOverlay(null)}
+            className="absolute top-5 right-5 z-30 flex items-center gap-2 rounded-full border border-[#E3BD78] bg-[#2A0F12]/90 px-4 py-2 text-xs font-extrabold text-[#E3BD78] shadow-lg hover:bg-[#E3BD78] hover:text-[#241012] cursor-pointer"
+          >
+            <X className="h-4 w-4" /> Wróć do prezentacji
+          </button>
+        )}
+      </main>
+
+      {/* Subtle Bottom Presenter Bar */}
+      <footer className="no-print z-20 flex items-center justify-between px-5 py-2.5 text-xs text-[#F4EAD6]/65 opacity-60 hover:opacity-100 transition-opacity duration-200">
+        <div className="flex items-center gap-3">
+          <span className="font-mono-num font-bold text-[#E3BD78]">
+            {slideIndex + 1} / {SLIDES.length}
+          </span>
+          <span className="hidden sm:inline font-semibold">{currentSlide.title}</span>
+        </div>
+
+        <div className="flex items-center gap-1.5">
+          <button
+            onClick={handlePrev}
+            title="Poprzedni (Strzałka w lewo / PageUp)"
+            className="rounded-lg border border-[#E3BD78]/25 bg-[#1C0B0D]/70 p-2 hover:bg-[#4A1D1F] hover:text-[#F4EAD6] cursor-pointer"
+          >
+            <ChevronLeft className="h-4 w-4" />
+          </button>
+          <button
+            onClick={handleNext}
+            title="Następny (Strzałka w prawo / PageDown / Spacja)"
+            className="rounded-lg border border-[#E3BD78]/25 bg-[#1C0B0D]/70 p-2 hover:bg-[#4A1D1F] hover:text-[#F4EAD6] cursor-pointer"
+          >
+            <ChevronRight className="h-4 w-4" />
+          </button>
+          <button
+            onClick={() => setShowGrid(true)}
+            title="Panel slajdów i komunikaty bonusowe (G)"
+            className="flex items-center gap-1.5 rounded-lg border border-[#E3BD78]/25 bg-[#1C0B0D]/70 px-3 py-2 font-bold hover:bg-[#4A1D1F] hover:text-[#F4EAD6] cursor-pointer"
+          >
+            <LayoutGrid className="h-4 w-4 text-[#E3BD78]" />
+            <span className="hidden md:inline">Slajdy (G)</span>
+          </button>
+          <button
+            onClick={() => setShowPrintBingo(true)}
+            title="Drukuj karty Bingo"
+            className="rounded-lg border border-[#E3BD78]/25 bg-[#1C0B0D]/70 p-2 hover:bg-[#4A1D1F] hover:text-[#F4EAD6] cursor-pointer"
+          >
+            <Printer className="h-4 w-4 text-[#E3BD78]" />
+          </button>
+          <button
+            onClick={toggleMute}
+            title="Dźwięki (M)"
+            className="rounded-lg border border-[#E3BD78]/25 bg-[#1C0B0D]/70 p-2 hover:bg-[#4A1D1F] hover:text-[#F4EAD6] cursor-pointer"
+          >
+            {muted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4 text-[#E3BD78]" />}
+          </button>
+          <button
+            onClick={toggleFullscreen}
+            title="Pełny ekran (F)"
+            className="rounded-lg border border-[#E3BD78]/25 bg-[#1C0B0D]/70 p-2 hover:bg-[#4A1D1F] hover:text-[#F4EAD6] cursor-pointer"
+          >
+            {isFullscreen ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4 text-[#E3BD78]" />}
+          </button>
+        </div>
+      </footer>
+
+      {/* Modals */}
+      {showGrid && (
+        <SlideGridModal
+          slides={SLIDES}
+          currentIndex={slideIndex}
+          earlyWinnerLimit={earlyWinnerLimit}
+          roomCode={roomCode}
+          onSelectSlide={goToSlide}
+          onLaunchBonus={(b) => setBonusOverlay(b)}
+          onChangeEarlyLimit={setEarlyWinnerLimit}
+          onRegenerateRoom={() => {
+            setRoomCode(generateRoomCode());
+            setPlayers([]);
+            setQuizPhase('lobby');
+          }}
+          onClose={() => setShowGrid(false)}
+        />
+      )}
+
+      {showPrintBingo && <BingoPrintModal onClose={() => setShowPrintBingo(false)} />}
+
+      {showQuizEditor && (
+        <QuizEditorModal
+          questions={questions}
+          onSave={(nextQ) => {
+            setQuestions(nextQ);
+            localStorage.setItem('wigilijka-quiz-questions', JSON.stringify(nextQ));
+          }}
+          onClose={() => setShowQuizEditor(false)}
+        />
+      )}
+
+      {showTrackManager && (
+        <TrackManagerModal
+          tracks={tracks}
+          onSave={setTracks}
+          onClose={() => setShowTrackManager(false)}
+        />
+      )}
+    </div>
+  );
+};
+
+export default App;
