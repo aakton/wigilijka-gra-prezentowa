@@ -1,17 +1,22 @@
-import React, { useEffect, useState } from 'react';
-import { motion } from 'framer-motion';
-import confetti from 'canvas-confetti';
-import { Pause, Play, RotateCcw } from 'lucide-react';
-import { SlideItem } from '../../types';
-import { KomunikatIllustration } from '../CustomArt';
-import { sound } from '../../lib/sound';
+import { usePresentation } from "../../lib/presentation";
+import React, { useEffect, useState } from "react";
+import { motion } from "framer-motion";
+import confetti from "canvas-confetti";
+import { Pause, Play, RotateCcw } from "lucide-react";
+import { SlideItem } from "../../types";
+import { KomunikatIllustration } from "../CustomArt";
+import { sound } from "../../lib/sound";
 
 interface KomunikatSlideProps {
   slide: SlideItem;
   autoStart?: boolean;
 }
 
-export const KomunikatSlide: React.FC<KomunikatSlideProps> = ({ slide, autoStart = true }) => {
+export const KomunikatSlide: React.FC<KomunikatSlideProps> = ({
+  slide,
+  autoStart = true,
+}) => {
+  const { shortcutsEnabled } = usePresentation();
   const total = slide.durationSeconds ?? 30;
   const [secondsLeft, setSecondsLeft] = useState(total);
   const [running, setRunning] = useState(autoStart);
@@ -41,7 +46,7 @@ export const KomunikatSlide: React.FC<KomunikatSlideProps> = ({ slide, autoStart
             particleCount: 55,
             spread: 70,
             origin: { y: 0.7 },
-            colors: ['#E3BD78', '#F4EAD6', '#B8452F', '#1F4A3A'],
+            colors: ["#E3BD78", "#F4EAD6", "#B8452F", "#1F4A3A"],
           });
           return 0;
         }
@@ -58,8 +63,13 @@ export const KomunikatSlide: React.FC<KomunikatSlideProps> = ({ slide, autoStart
   // Keyboard shortcut T to pause/resume, R to reset
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
-      if (e.key.toLowerCase() === 't') {
+      if (!shortcutsEnabled) return;
+      if (
+        e.target instanceof HTMLInputElement ||
+        e.target instanceof HTMLTextAreaElement
+      )
+        return;
+      if (e.key.toLowerCase() === "t") {
         if (finished) {
           setSecondsLeft(total);
           setFinished(false);
@@ -67,21 +77,21 @@ export const KomunikatSlide: React.FC<KomunikatSlideProps> = ({ slide, autoStart
         } else {
           setRunning((r) => !r);
         }
-      } else if (e.key.toLowerCase() === 'r') {
+      } else if (e.key.toLowerCase() === "r") {
         setSecondsLeft(total);
         setFinished(false);
         setRunning(true);
       }
     };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [finished, total]);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [finished, total, shortcutsEnabled]);
 
   const progress = total > 0 ? (secondsLeft / total) * 100 : 0;
   const urgent = secondsLeft <= 5 && secondsLeft > 0;
   const mins = Math.floor(secondsLeft / 60);
   const secs = secondsLeft % 60;
-  const timeStr = `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+  const timeStr = `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
 
   return (
     <div className="flex h-full w-full flex-col items-center justify-center px-6 md:px-14">
@@ -90,8 +100,8 @@ export const KomunikatSlide: React.FC<KomunikatSlideProps> = ({ slide, autoStart
         key={slide.id}
         initial={{ opacity: 0, scale: 0.9, y: 24 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
-        transition={{ type: 'spring', stiffness: 160, damping: 18 }}
-        className="relative flex w-full max-w-5xl flex-col items-center rounded-[2.5rem] border-2 border-[#E3BD78]/65 bg-[#2A0F12]/85 px-8 py-10 md:px-14 md:py-12 text-center shadow-[0_25px_70px_rgba(0,0,0,0.65)] backdrop-blur-xl"
+        transition={{ type: "spring", stiffness: 160, damping: 18 }}
+        className="announcement-card relative flex w-full max-w-5xl flex-col items-center rounded-[2.5rem] border-2 border-[#E3BD78]/65 bg-[#2A0F12]/85 px-8 py-10 md:px-14 md:py-12 text-center shadow-[0_25px_70px_rgba(0,0,0,0.65)] backdrop-blur-xl"
       >
         {/* Top Badge */}
         <div className="mb-6 flex flex-wrap items-center justify-center gap-3">
@@ -137,7 +147,11 @@ export const KomunikatSlide: React.FC<KomunikatSlideProps> = ({ slide, autoStart
                 title="Pauza / Wznów (klawisz T)"
                 className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#E3BD78]/40 bg-[#4A1D1F]/80 text-[#F4EAD6] hover:bg-[#E3BD78] hover:text-[#241012] transition"
               >
-                {running ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
+                {running ? (
+                  <Pause className="h-4 w-4" />
+                ) : (
+                  <Play className="h-4 w-4" />
+                )}
               </button>
               <button
                 onClick={() => {
@@ -158,13 +172,13 @@ export const KomunikatSlide: React.FC<KomunikatSlideProps> = ({ slide, autoStart
               transition={{ duration: 0.5, repeat: Infinity }}
               className={`font-mono-num text-4xl md:text-5xl font-extrabold tracking-tight ${
                 finished
-                  ? 'text-[#E3BD78]'
+                  ? "text-[#E3BD78]"
                   : urgent
-                    ? 'text-[#B8452F]'
-                    : 'text-[#F4EAD6]'
+                    ? "text-[#B8452F]"
+                    : "text-[#F4EAD6]"
               }`}
             >
-              {finished ? 'CZAS! 🔔' : timeStr}
+              {finished ? "CZAS! 🔔" : timeStr}
             </motion.div>
 
             <span className="text-xs font-bold uppercase tracking-widest text-[#F4EAD6]/50">
@@ -175,11 +189,13 @@ export const KomunikatSlide: React.FC<KomunikatSlideProps> = ({ slide, autoStart
           <div className="h-3.5 w-full overflow-hidden rounded-full bg-[#1C0B0D] border border-[#E3BD78]/30">
             <motion.div
               className={`h-full rounded-full transition-colors duration-300 ${
-                urgent ? 'bg-[#B8452F]' : 'bg-gradient-to-r from-[#B07A32] via-[#E3BD78] to-[#F1A55A]'
+                urgent
+                  ? "bg-[#B8452F]"
+                  : "bg-gradient-to-r from-[#B07A32] via-[#E3BD78] to-[#F1A55A]"
               }`}
-              initial={{ width: '100%' }}
+              initial={{ width: "100%" }}
               animate={{ width: `${progress}%` }}
-              transition={{ duration: 0.4, ease: 'linear' }}
+              transition={{ duration: 0.4, ease: "linear" }}
             />
           </div>
         </div>

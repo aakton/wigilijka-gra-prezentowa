@@ -3,7 +3,7 @@ import { KIND_LABELS } from "../../lib/quiz";
 import React, { useEffect, useState } from "react";
 import { motion } from "framer-motion";
 import confetti from "canvas-confetti";
-import QRCode from "qrcode";
+import { createJoinQr } from "../../lib/qr";
 import {
   Award,
   CheckCircle2,
@@ -61,11 +61,7 @@ export const QuizSlide: React.FC<QuizSlideProps> = ({
   const currentQ = questions[questionIndex];
 
   useEffect(() => {
-    QRCode.toDataURL(joinUrl, {
-      width: 220,
-      margin: 1,
-      color: { dark: "#241012", light: "#F3E7D6" },
-    })
+    createJoinQr(joinUrl, 260)
       .then(setMiniQr)
       .catch(() => {});
   }, [joinUrl]);
@@ -76,9 +72,12 @@ export const QuizSlide: React.FC<QuizSlideProps> = ({
 
     const update = () => {
       const elapsed = (Date.now() - questionStartedAt) / 1000;
-      const rem = Math.max(0, Math.ceil(currentQ.timeSeconds - elapsed));
+      const rem = Math.max(
+        0,
+        Math.ceil(currentQ.timeSeconds - Math.max(0, elapsed)),
+      );
       setTimeLeft(rem);
-      if (rem <= 0) {
+      if (elapsed >= currentQ.timeSeconds + 1.2) {
         onShowReveal();
       }
     };
@@ -152,7 +151,7 @@ export const QuizSlide: React.FC<QuizSlideProps> = ({
             </div>
 
             {/* Player count & buttons */}
-            <div className="mt-8 flex flex-wrap items-center justify-center lg:justify-start gap-4">
+            <div className="organizer-control mt-8 flex flex-wrap items-center justify-center lg:justify-start gap-4">
               <button
                 onClick={onStartQuiz}
                 className="flex items-center gap-3 rounded-2xl bg-[#E3BD78] px-8 py-4 text-xl font-extrabold text-[#241012] shadow-xl hover:bg-[#F4EAD6] transition cursor-pointer"
@@ -258,7 +257,7 @@ export const QuizSlide: React.FC<QuizSlideProps> = ({
           key={currentQ.id}
           initial={{ opacity: 0, y: 14 }}
           animate={{ opacity: 1, y: 0 }}
-          className="my-auto rounded-[2rem] border-2 border-[#E3BD78]/60 bg-[#2A0F12]/90 px-8 py-4 text-center shadow-2xl backdrop-blur-xl"
+          className="mt-4 shrink-0 rounded-[2rem] border-2 border-[#E3BD78]/60 bg-[#2A0F12]/90 px-8 py-4 text-center shadow-2xl backdrop-blur-xl"
         >
           <h3 className="font-display text-3xl sm:text-4xl md:text-4xl font-extrabold text-[#F4EAD6] leading-snug">
             {currentQ.question}
@@ -266,12 +265,12 @@ export const QuizSlide: React.FC<QuizSlideProps> = ({
         </motion.div>
 
         {currentQ.kind ? (
-          <div className="round-visual mt-3">
+          <div className="round-visual flex min-h-0 flex-1 w-full flex-col items-center justify-center gap-3">
             <p className="round-kicker text-center">
               {KIND_LABELS[currentQ.kind]}
             </p>
             {isReveal ? (
-              <div className="text-center">
+              <div className="w-full text-center">
                 <p className="text-2xl font-bold text-[#E3BD78]">
                   {currentQ.answerLabel}
                 </p>
@@ -419,7 +418,7 @@ export const QuizSlide: React.FC<QuizSlideProps> = ({
         </div>
       )}
 
-      <div className="mt-7 flex flex-wrap gap-3">
+      <div className="organizer-control mt-7 flex flex-wrap gap-3">
         <button
           onClick={onResetQuiz}
           className="rounded-2xl border border-[#E3BD78]/50 bg-[#2A0F12]/80 px-5 py-3 text-sm font-bold text-[#F4EAD6] hover:bg-[#4A1D1F] cursor-pointer"

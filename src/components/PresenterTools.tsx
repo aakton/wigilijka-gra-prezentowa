@@ -88,7 +88,7 @@ export const SlideGridModal: React.FC<SlideGridModalProps> = ({
             </h2>
             <p className="text-xs text-[#F4EAD6]/70">
               Skróty: Strzałki/PageDown = dalej • F = pełny ekran • B / . =
-              pauza • M = wycisz dźwięki • G = ten panel
+              pauza • U = wycisz dźwięki • M = menu • G = ten panel
             </p>
           </div>
           <button

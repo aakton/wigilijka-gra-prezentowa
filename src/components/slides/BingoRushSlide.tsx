@@ -1,8 +1,9 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
-import confetti from 'canvas-confetti';
-import { Pause, Play, Printer, RotateCcw, Trophy } from 'lucide-react';
-import { sound } from '../../lib/sound';
+import { usePresentation } from "../../lib/presentation";
+import React, { useEffect, useMemo, useState } from "react";
+import { motion, AnimatePresence } from "framer-motion";
+import confetti from "canvas-confetti";
+import { Pause, Play, Printer, RotateCcw, Trophy } from "lucide-react";
+import { sound } from "../../lib/sound";
 
 interface BingoRushSlideProps {
   subStep: number; // 0 = splash, 1 = active caller
@@ -15,15 +16,16 @@ export const BingoRushSlide: React.FC<BingoRushSlideProps> = ({
   onNextStep,
   onOpenPrintBingo,
 }) => {
-  const [maxNumber, setMaxNumber] = useState<75 | 90>(75);
-  const [intervalMs, setIntervalMs] = useState<2000 | 2500 | 3000>(2500);
+  const { settings, updateSettings, shortcutsEnabled } = usePresentation();
+  const maxNumber = settings.bingoMaxNumber;
+  const intervalMs = settings.bingoIntervalMs;
   const [drawn, setDrawn] = useState<number[]>([]);
   const [running, setRunning] = useState<boolean>(false);
   const [winners, setWinners] = useState<number>(0);
 
   const pool = useMemo(
     () => Array.from({ length: maxNumber }, (_, i) => i + 1),
-    [maxNumber]
+    [maxNumber],
   );
 
   // Auto-start when entering step 1
@@ -59,17 +61,21 @@ export const BingoRushSlide: React.FC<BingoRushSlideProps> = ({
 
   // Keyboard W for +1 winner, P for pause
   useEffect(() => {
-    if (subStep !== 1) return;
+    if (subStep !== 1 || !shortcutsEnabled) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
-      if (e.key.toLowerCase() === 'w') {
+      if (
+        e.target instanceof HTMLInputElement ||
+        e.target instanceof HTMLTextAreaElement
+      )
+        return;
+      if (e.key.toLowerCase() === "w") {
         handleAddWinner();
-      } else if (e.key.toLowerCase() === 'p') {
+      } else if (e.key.toLowerCase() === "p") {
         setRunning((r) => !r);
       }
     };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
   });
 
   const handleAddWinner = () => {
@@ -81,7 +87,7 @@ export const BingoRushSlide: React.FC<BingoRushSlideProps> = ({
           particleCount: 45,
           spread: 65,
           origin: { y: 0.7 },
-          colors: ['#E3BD78', '#F4EAD6', '#1F4A3A', '#B8452F'],
+          colors: ["#E3BD78", "#F4EAD6", "#1F4A3A", "#B8452F"],
         });
       }
       return next;
@@ -89,7 +95,7 @@ export const BingoRushSlide: React.FC<BingoRushSlideProps> = ({
   };
 
   const resetGame = (newMax?: 75 | 90) => {
-    if (newMax) setMaxNumber(newMax);
+    if (newMax) updateSettings({ bingoMaxNumber: newMax });
     setDrawn([]);
     setWinners(0);
     setRunning(false);
@@ -101,13 +107,13 @@ export const BingoRushSlide: React.FC<BingoRushSlideProps> = ({
 
   const getLetter = (num: number) => {
     if (maxNumber === 75) {
-      if (num <= 15) return 'B';
-      if (num <= 30) return 'I';
-      if (num <= 45) return 'N';
-      if (num <= 60) return 'G';
-      return 'O';
+      if (num <= 15) return "B";
+      if (num <= 30) return "I";
+      if (num <= 45) return "N";
+      if (num <= 60) return "G";
+      return "O";
     }
-    return '';
+    return "";
   };
 
   if (subStep === 0) {
@@ -131,9 +137,21 @@ export const BingoRushSlide: React.FC<BingoRushSlideProps> = ({
 
         <div className="mt-8 grid max-w-4xl grid-cols-1 gap-5 md:grid-cols-3">
           {[
-            { icon: '🪑', title: 'POD KRZESŁEM', text: 'Odklej swoją kartę Bingo!' },
-            { icon: '⚡', title: 'CO 2–3 SEKUNDY', text: 'Liczby lecą ekspresowo na ekranie!' },
-            { icon: '🏃', title: 'PIERWSZE 10 OSÓB', text: 'Masz pełną linię? Biegnij na scenę!' },
+            {
+              icon: "🪑",
+              title: "POD KRZESŁEM",
+              text: "Odklej swoją kartę Bingo!",
+            },
+            {
+              icon: "⚡",
+              title: `CO ${(intervalMs / 1000).toLocaleString("pl-PL")} ${intervalMs === 5000 ? "SEKUND" : "SEKUNDY"}`,
+              text: "Liczby lecą ekspresowo na ekranie!",
+            },
+            {
+              icon: "🏃",
+              title: "PIERWSZE 10 OSÓB",
+              text: "Masz pełną linię? Biegnij na scenę!",
+            },
           ].map((item, idx) => (
             <motion.div
               key={item.title}
@@ -143,18 +161,23 @@ export const BingoRushSlide: React.FC<BingoRushSlideProps> = ({
               className="rounded-3xl border-2 border-[#E3BD78]/45 bg-[#14231E]/85 p-6 shadow-2xl backdrop-blur-md"
             >
               <div className="text-5xl mb-3">{item.icon}</div>
-              <div className="font-display text-xl font-extrabold text-[#E3BD78]">{item.title}</div>
-              <div className="mt-1.5 text-base font-medium text-[#F4EAD6]/85">{item.text}</div>
+              <div className="font-display text-xl font-extrabold text-[#E3BD78]">
+                {item.title}
+              </div>
+              <div className="mt-1.5 text-base font-medium text-[#F4EAD6]/85">
+                {item.text}
+              </div>
             </motion.div>
           ))}
         </div>
 
-        <div className="mt-8 flex flex-wrap items-center justify-center gap-4">
+        <div className="organizer-control mt-8 flex flex-wrap items-center justify-center gap-4">
           <button
             onClick={onNextStep}
             className="flex items-center gap-3 rounded-2xl bg-[#E3BD78] px-8 py-4 text-xl font-extrabold text-[#241012] shadow-xl hover:bg-[#F4EAD6] transition cursor-pointer"
           >
-            <Play className="h-6 w-6 fill-current" /> START LOSOWANIA (lub kliknij pilotem →)
+            <Play className="h-6 w-6 fill-current" /> START LOSOWANIA (lub
+            kliknij pilotem →)
           </button>
           <button
             onClick={onOpenPrintBingo}
@@ -189,7 +212,11 @@ export const BingoRushSlide: React.FC<BingoRushSlideProps> = ({
                       initial={{ scale: 0.35, opacity: 0, rotate: -15 }}
                       animate={{ scale: 1, opacity: 1, rotate: 0 }}
                       exit={{ scale: 1.3, opacity: 0 }}
-                      transition={{ type: 'spring', stiffness: 260, damping: 18 }}
+                      transition={{
+                        type: "spring",
+                        stiffness: 260,
+                        damping: 18,
+                      }}
                       className="flex flex-col items-center"
                     >
                       {getLetter(currentNumber) && (
@@ -202,7 +229,9 @@ export const BingoRushSlide: React.FC<BingoRushSlideProps> = ({
                       </span>
                     </motion.div>
                   ) : (
-                    <span className="font-display text-3xl font-bold text-[#E3BD78]">GOTOWI?</span>
+                    <span className="font-display text-3xl font-bold text-[#E3BD78]">
+                      GOTOWI?
+                    </span>
                   )}
                 </AnimatePresence>
               </div>
@@ -224,13 +253,17 @@ export const BingoRushSlide: React.FC<BingoRushSlideProps> = ({
           </div>
 
           {/* Controls */}
-          <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
+          <div className="organizer-control mt-5 flex flex-wrap items-center justify-center gap-2">
             <button
               onClick={() => setRunning((r) => !r)}
               className="flex items-center gap-2 rounded-xl bg-[#E3BD78] px-4 py-2.5 text-sm font-extrabold text-[#241012] hover:bg-[#F4EAD6] transition cursor-pointer"
             >
-              {running ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
-              {running ? 'Pauza (P)' : 'Start (P)'}
+              {running ? (
+                <Pause className="h-4 w-4" />
+              ) : (
+                <Play className="h-4 w-4" />
+              )}
+              {running ? "Pauza (P)" : "Start (P)"}
             </button>
 
             <button
@@ -244,9 +277,11 @@ export const BingoRushSlide: React.FC<BingoRushSlideProps> = ({
               {([2000, 2500, 3000] as const).map((ms) => (
                 <button
                   key={ms}
-                  onClick={() => setIntervalMs(ms)}
+                  onClick={() => updateSettings({ bingoIntervalMs: ms })}
                   className={`rounded-lg px-2.5 py-1.5 transition cursor-pointer ${
-                    intervalMs === ms ? 'bg-[#E3BD78] text-[#241012]' : 'text-[#F4EAD6]/70'
+                    intervalMs === ms
+                      ? "bg-[#E3BD78] text-[#241012]"
+                      : "text-[#F4EAD6]/70"
                   }`}
                 >
                   {ms / 1000}s
@@ -260,7 +295,9 @@ export const BingoRushSlide: React.FC<BingoRushSlideProps> = ({
                   key={m}
                   onClick={() => resetGame(m)}
                   className={`rounded-lg px-2.5 py-1.5 transition cursor-pointer ${
-                    maxNumber === m ? 'bg-[#1F4A3A] text-[#F4EAD6]' : 'text-[#F4EAD6]/70'
+                    maxNumber === m
+                      ? "bg-[#1F4A3A] text-[#F4EAD6]"
+                      : "text-[#F4EAD6]/70"
                   }`}
                 >
                   1–{m}
@@ -285,7 +322,7 @@ export const BingoRushSlide: React.FC<BingoRushSlideProps> = ({
                 </div>
               </div>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="organizer-control flex items-center gap-2">
               <button
                 onClick={() => setWinners((w) => Math.max(0, w - 1))}
                 className="rounded-xl border border-[#E3BD78]/40 px-3 py-2 font-mono-num font-bold text-[#F4EAD6] hover:bg-[#4A1D1F] cursor-pointer"
@@ -305,10 +342,12 @@ export const BingoRushSlide: React.FC<BingoRushSlideProps> = ({
           <div className="rounded-3xl border border-[#E3BD78]/35 bg-[#1C0B0D]/75 p-4 backdrop-blur-md">
             <div
               className={`grid gap-1.5 ${
-                maxNumber === 75 ? 'grid-cols-10 sm:grid-cols-15' : 'grid-cols-10 sm:grid-cols-15'
+                maxNumber === 75
+                  ? "grid-cols-10 sm:grid-cols-15"
+                  : "grid-cols-10 sm:grid-cols-15"
               }`}
               style={{
-                gridTemplateColumns: 'repeat(15, minmax(0, 1fr))',
+                gridTemplateColumns: "repeat(15, minmax(0, 1fr))",
               }}
             >
               {pool.map((num) => {
@@ -319,10 +358,10 @@ export const BingoRushSlide: React.FC<BingoRushSlideProps> = ({
                     key={num}
                     className={`flex aspect-square items-center justify-center rounded-lg font-mono-num text-xs sm:text-sm font-bold transition-all duration-300 ${
                       isCurrent
-                        ? 'scale-115 bg-[#F4EAD6] text-[#241012] ring-2 ring-[#E3BD78] shadow-lg'
+                        ? "scale-115 bg-[#F4EAD6] text-[#241012] ring-2 ring-[#E3BD78] shadow-lg"
                         : isDrawn
-                          ? 'bg-[#E3BD78] text-[#241012]'
-                          : 'bg-[#2A0F12]/60 text-[#F4EAD6]/25'
+                          ? "bg-[#E3BD78] text-[#241012]"
+                          : "bg-[#2A0F12]/60 text-[#F4EAD6]/25"
                     }`}
                   >
                     {num}

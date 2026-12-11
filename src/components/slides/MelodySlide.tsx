@@ -1,15 +1,26 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { motion } from 'framer-motion';
-import confetti from 'canvas-confetti';
-import { Disc3, Eye, Music2, Pause, Play, Settings2, SkipForward, Volume2 } from 'lucide-react';
-import { MelodyTrack } from '../../types';
-import { sound } from '../../lib/sound';
+import { usePresentation } from "../../lib/presentation";
+import React, { useEffect, useRef, useState } from "react";
+import { motion } from "framer-motion";
+import confetti from "canvas-confetti";
+import {
+  Disc3,
+  Eye,
+  Music2,
+  Pause,
+  Play,
+  Settings2,
+  SkipForward,
+  Volume2,
+} from "lucide-react";
+import { MelodyTrack } from "../../types";
+import { sound } from "../../lib/sound";
 
 interface MelodySlideProps {
   subStep: number; // 0 = splash, 1 = active round player
   tracks: MelodyTrack[];
   onNextStep: () => void;
   onOpenTrackManager: () => void;
+  onAdvanceReady: (fn: () => boolean) => void;
 }
 
 export const MelodySlide: React.FC<MelodySlideProps> = ({
@@ -17,7 +28,10 @@ export const MelodySlide: React.FC<MelodySlideProps> = ({
   tracks,
   onNextStep,
   onOpenTrackManager,
+  onAdvanceReady,
 }) => {
+  const { shortcutsEnabled } = usePresentation();
+  const [audioError, setAudioError] = useState("");
   const [roundIdx, setRoundIdx] = useState(0);
   const [revealed, setRevealed] = useState(false);
   const [playingAudio, setPlayingAudio] = useState(false);
@@ -45,8 +59,7 @@ export const MelodySlide: React.FC<MelodySlideProps> = ({
 
   const togglePlay = () => {
     if (!currentTrack?.audioUrl) {
-      // Visual pulse mode for external Spotify/DJ playback
-      setPlayingAudio((p) => !p);
+      // The visualizer runs continuously; external music is controlled by the DJ.
       return;
     }
     if (!audioRef.current) {
@@ -56,15 +69,30 @@ export const MelodySlide: React.FC<MelodySlideProps> = ({
     }
 
     const audio = audioRef.current;
+    audio.onended = () => setPlayingAudio(false);
+    audio.onerror = () => {
+      setPlayingAudio(false);
+      setAudioError("Plik audio jest niedostępny. Sprawdź utwór w panelu.");
+    };
     if (playingAudio) {
       audio.pause();
       setPlayingAudio(false);
     } else {
-      if (audio.currentTime < 0.5 && currentTrack.startMode === 'Od środka') {
+      if (audio.currentTime < 0.5 && currentTrack.startMode === "Od środka") {
         audio.currentTime = currentTrack.startSeconds || 35;
       }
-      audio.play().catch(() => {});
-      setPlayingAudio(true);
+      audio
+        .play()
+        .then(() => {
+          setPlayingAudio(true);
+          setAudioError("");
+        })
+        .catch(() => {
+          setPlayingAudio(false);
+          setAudioError(
+            "Nie można odtworzyć pliku. Sprawdź MP3 lub naciśnij P, aby ponowić.",
+          );
+        });
     }
   };
 
@@ -75,7 +103,7 @@ export const MelodySlide: React.FC<MelodySlideProps> = ({
       particleCount: 45,
       spread: 70,
       origin: { y: 0.65 },
-      colors: ['#E3BD78', '#F4EAD6', '#B8452F'],
+      colors: ["#E3BD78", "#F4EAD6", "#B8452F"],
     });
   };
 
@@ -84,6 +112,47 @@ export const MelodySlide: React.FC<MelodySlideProps> = ({
       setRoundIdx((i) => i + 1);
     }
   };
+
+  // The presenter clicker reveals the title, then advances the melody, then the next slide.
+  useEffect(() => {
+    onAdvanceReady(() => {
+      if (!revealed) {
+        handleReveal();
+        return true;
+      }
+      if (roundIdx < tracks.length - 1) {
+        nextRound();
+        return true;
+      }
+      return false;
+    });
+    return () => onAdvanceReady(() => false);
+  });
+  useEffect(() => {
+    if (subStep !== 1 || !shortcutsEnabled) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (
+        e.target instanceof HTMLInputElement ||
+        e.target instanceof HTMLTextAreaElement ||
+        e.target instanceof HTMLSelectElement
+      )
+        return;
+      if (e.key.toLowerCase() === "p") {
+        e.preventDefault();
+        togglePlay();
+      }
+      if (e.key.toLowerCase() === "o") {
+        e.preventDefault();
+        handleReveal();
+      }
+      if (e.key.toLowerCase() === "n") {
+        e.preventDefault();
+        nextRound();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
 
   if (subStep === 0) {
     return (
@@ -106,9 +175,21 @@ export const MelodySlide: React.FC<MelodySlideProps> = ({
 
         <div className="mt-8 grid max-w-4xl grid-cols-1 gap-5 md:grid-cols-3">
           {[
-            { icon: '🎵', title: 'SŁUCHASZ HITA', text: 'Puszczamy kawałek od początku albo ze środka!' },
-            { icon: '🔔', title: 'SPRINT + DZWONEK', text: 'Kto pierwszy dobiegnie i zadzwoni — odpowiada!' },
-            { icon: '⭐', title: 'PODWÓJNY BONUS', text: 'Znasz tytuł I wykonawcę? Zgarniasz ekstra prezent!' },
+            {
+              icon: "🎵",
+              title: "SŁUCHASZ HITA",
+              text: "Puszczamy kawałek od początku albo ze środka!",
+            },
+            {
+              icon: "🔔",
+              title: "SPRINT + DZWONEK",
+              text: "Kto pierwszy dobiegnie i zadzwoni — odpowiada!",
+            },
+            {
+              icon: "⭐",
+              title: "PODWÓJNY BONUS",
+              text: "Znasz tytuł I wykonawcę? Zgarniasz ekstra prezent!",
+            },
           ].map((item, idx) => (
             <motion.div
               key={item.title}
@@ -118,24 +199,30 @@ export const MelodySlide: React.FC<MelodySlideProps> = ({
               className="rounded-3xl border-2 border-[#E3BD78]/45 bg-[#14231E]/85 p-6 shadow-2xl backdrop-blur-md"
             >
               <div className="text-5xl mb-3">{item.icon}</div>
-              <div className="font-display text-xl font-extrabold text-[#E3BD78]">{item.title}</div>
-              <div className="mt-1.5 text-base font-medium text-[#F4EAD6]/85">{item.text}</div>
+              <div className="font-display text-xl font-extrabold text-[#E3BD78]">
+                {item.title}
+              </div>
+              <div className="mt-1.5 text-base font-medium text-[#F4EAD6]/85">
+                {item.text}
+              </div>
             </motion.div>
           ))}
         </div>
 
-        <div className="mt-8 flex flex-wrap items-center justify-center gap-4">
+        <div className="organizer-control mt-8 flex flex-wrap items-center justify-center gap-4">
           <button
             onClick={onNextStep}
             className="flex items-center gap-3 rounded-2xl bg-[#E3BD78] px-8 py-4 text-xl font-extrabold text-[#241012] shadow-xl hover:bg-[#F4EAD6] transition cursor-pointer"
           >
-            <Play className="h-6 w-6 fill-current" /> ZACZYNAMY RUNDY (lub pilotem →)
+            <Play className="h-6 w-6 fill-current" /> ZACZYNAMY RUNDY (lub
+            pilotem →)
           </button>
           <button
             onClick={onOpenTrackManager}
             className="flex items-center gap-2 rounded-2xl border-2 border-[#E3BD78]/50 bg-[#2A0F12]/80 px-5 py-4 text-base font-bold text-[#F4EAD6] hover:bg-[#4A1D1F] transition cursor-pointer"
           >
-            <Settings2 className="h-5 w-5 text-[#E3BD78]" /> Wgraj własne MP3 / Edytuj
+            <Settings2 className="h-5 w-5 text-[#E3BD78]" /> Wgraj własne MP3 /
+            Edytuj
           </button>
         </div>
       </div>
@@ -151,9 +238,9 @@ export const MelodySlide: React.FC<MelodySlideProps> = ({
             RUNDA {roundIdx + 1} / {tracks.length}
           </span>
           <span className="rounded-full border border-[#E3BD78]/40 bg-[#1F4A3A] px-4 py-1 text-xs font-extrabold uppercase tracking-widest text-[#F4EAD6]">
-            {currentTrack?.startMode === 'Od środka'
+            {currentTrack?.startMode === "Od środka"
               ? `⚡ Od środka (${currentTrack.startSeconds}s)`
-              : '🎵 Od początku'}
+              : "🎵 Od początku"}
           </span>
           <button
             onClick={onOpenTrackManager}
@@ -167,8 +254,8 @@ export const MelodySlide: React.FC<MelodySlideProps> = ({
         <div className="my-4 flex flex-col items-center justify-center">
           <div className="relative flex items-center justify-center">
             <motion.div
-              animate={playingAudio ? { rotate: 360 } : {}}
-              transition={{ duration: 4, repeat: Infinity, ease: 'linear' }}
+              animate={{ rotate: 360 }}
+              transition={{ duration: 4, repeat: Infinity, ease: "linear" }}
               className="flex h-40 w-40 md:h-48 md:w-48 items-center justify-center rounded-full border-4 border-[#E3BD78] bg-[#1C0B0D] shadow-[0_0_50px_rgba(227,189,120,0.3)]"
             >
               <Disc3 className="h-32 w-32 text-[#4A1D1F]" />
@@ -183,15 +270,11 @@ export const MelodySlide: React.FC<MelodySlideProps> = ({
             {Array.from({ length: 18 }).map((_, i) => (
               <motion.div
                 key={i}
-                animate={
-                  playingAudio
-                    ? { height: ['18%', `${45 + ((i * 23) % 55)}%`, '22%'] }
-                    : { height: '20%' }
-                }
+                animate={{ height: ["18%", `${45 + ((i * 23) % 55)}%`, "22%"] }}
                 transition={{
                   duration: 0.45 + (i % 5) * 0.12,
                   repeat: Infinity,
-                  repeatType: 'reverse',
+                  repeatType: "reverse",
                 }}
                 className="w-2.5 rounded-full bg-gradient-to-t from-[#B07A32] to-[#E3BD78]"
               />
@@ -222,30 +305,41 @@ export const MelodySlide: React.FC<MelodySlideProps> = ({
               <div className="font-display text-3xl md:text-4xl font-extrabold text-[#E3BD78]">
                 ❓ CO TO ZA UTWÓR?
               </div>
-              <div className="mt-2 text-base text-[#F4EAD6]/75">
+              <div className="melody-mystery-help mt-2 text-base text-[#F4EAD6]/75">
                 {currentTrack?.audioUrl
                   ? `Wgrany plik: ${currentTrack.fileName}`
-                  : 'Tryb DJ / Spotify — puść muzykę i obserwuj, kto pierwszy biegnie po dzwonek!'}
+                  : "Tryb DJ / Spotify — puść muzykę i obserwuj, kto pierwszy biegnie po dzwonek!"}
               </div>
             </div>
           )}
         </div>
 
+        {audioError && (
+          <p className="organizer-only text-[#E3BD78] text-sm" role="status">
+            {audioError}
+          </p>
+        )}
         {/* Controls */}
-        <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
-          <button
-            onClick={togglePlay}
-            className="flex items-center gap-2.5 rounded-2xl bg-[#E3BD78] px-6 py-3.5 text-lg font-extrabold text-[#241012] shadow-lg hover:bg-[#F4EAD6] transition cursor-pointer"
-          >
-            {playingAudio ? <Pause className="h-5 w-5" /> : <Volume2 className="h-5 w-5" />}
-            {currentTrack?.audioUrl
-              ? playingAudio
-                ? 'Zatrzymaj MP3'
-                : 'Puść MP3'
-              : playingAudio
-                ? 'Zatrzymaj wizualizer'
-                : 'Włącz wizualizer'}
-          </button>
+        <div className="organizer-control mt-8 flex flex-wrap items-center justify-center gap-3">
+          {currentTrack?.audioUrl && (
+            <button
+              onClick={togglePlay}
+              className="flex items-center gap-2.5 rounded-2xl bg-[#E3BD78] px-6 py-3.5 text-lg font-extrabold text-[#241012] shadow-lg hover:bg-[#F4EAD6] transition cursor-pointer"
+            >
+              {playingAudio ? (
+                <Pause className="h-5 w-5" />
+              ) : (
+                <Volume2 className="h-5 w-5" />
+              )}
+              {currentTrack?.audioUrl
+                ? playingAudio
+                  ? "Zatrzymaj MP3"
+                  : "Puść MP3"
+                : playingAudio
+                  ? ""
+                  : ""}
+            </button>
+          )}
 
           {!revealed && (
             <button

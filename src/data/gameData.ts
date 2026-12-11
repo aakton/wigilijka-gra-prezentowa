@@ -98,7 +98,7 @@ export const SLIDES: SlideItem[] = [
     badge: "KOMUNIKAT #4",
     title: "CZERWONY ALARM!",
     highlight: "WYMIANA OBOWIĄZKOWA",
-    body: "Jeśli masz na sobie coś czerwonego — zamień się prezentem z kimś, kto nie ma nic czerwonego!",
+    body: "Jeśli masz na sobie coś czerwonego lub bordowego — zamień się prezentem z kimś, kto nie ma na sobie żadnego z tych kolorów!",
     durationSeconds: 30,
     art: "red_outfit",
     mood: "bordo",

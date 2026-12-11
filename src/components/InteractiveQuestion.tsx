@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import { HostSyncPayload, QuizAnswer, QuizQuestion } from "../types";
-import { KIND_LABELS } from "../lib/quiz";
+import { KIND_LABELS, publicQuestion } from "../lib/quiz";
 type VisibleQuestion = NonNullable<HostSyncPayload["question"]>;
 export function GuessMap({
   onChange,
@@ -20,9 +20,21 @@ export function GuessMap({
     if (!div.current) return;
     const m = L.map(div.current, {
       worldCopyJump: true,
+      dragging: Boolean(onChange),
+      scrollWheelZoom: Boolean(onChange),
+      doubleClickZoom: Boolean(onChange),
+      boxZoom: Boolean(onChange),
+      keyboard: Boolean(onChange),
+      touchZoom: Boolean(onChange),
+      zoomControl: Boolean(onChange),
+      zoomAnimation: false,
+      fadeAnimation: false,
+      markerZoomAnimation: false,
       minZoom: 2,
       maxZoom: 10,
-    }).setView([45, 15], 2);
+    }).setView(target ? [target.lat, target.lng] : [45, 15], target ? 3 : 2, {
+      animate: false,
+    });
     L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
       attribution:
         '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
@@ -50,11 +62,11 @@ export function GuessMap({
         color: "#1F4A3A",
         fillOpacity: 1,
       }).addTo(m);
-      m.setView([target.lat, target.lng], 3);
     }
     const t = setTimeout(() => m.invalidateSize(), 100);
     return () => {
       clearTimeout(t);
+      m.stop();
       m.remove();
     };
   }, []);
@@ -145,13 +157,27 @@ export function QuestionVisual({
         )}
       </figure>
     );
+  if (q.kind === "order")
+    return (
+      <div className="timeline-preview">
+        <p className="round-instruction">
+          Od najwcześniejszego do najpóźniejszego
+        </p>
+        <div>
+          {(reveal ? q.items : publicQuestion(q).items)?.map((label, i) => (
+            <span key={label}>
+              {reveal ? `${i + 1}. ` : ""}
+              {label}
+            </span>
+          ))}
+        </div>
+      </div>
+    );
   return (
     <p className="round-instruction">
-      {q.kind === "order"
-        ? "Od najwcześniejszego do najpóźniejszego"
-        : q.kind === "number"
-          ? `Zakres: ${q.min}–${q.max} ${q.unit ?? ""}`
-          : "Patrz na telefon"}
+      {q.kind === "number"
+        ? `Zakres: ${q.min}–${q.max} ${q.unit ?? ""}`
+        : "Patrz na telefon"}
     </p>
   );
 }

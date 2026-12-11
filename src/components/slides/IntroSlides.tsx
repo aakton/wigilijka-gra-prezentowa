@@ -1,9 +1,9 @@
-import React, { useEffect, useState } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
-import QRCode from 'qrcode';
-import { Crown, Sparkles, Users, Zap } from 'lucide-react';
-import { GiftBoxArt, StarGlyph } from '../CustomArt';
-import { Player } from '../../types';
+import React, { useEffect, useState } from "react";
+import { motion, AnimatePresence } from "framer-motion";
+import { createJoinQr } from "../../lib/qr";
+import { Crown, Sparkles, Users, Zap } from "lucide-react";
+import { GiftBoxArt, StarGlyph } from "../CustomArt";
+import { Player } from "../../types";
 
 export const IntroSlide: React.FC = () => {
   return (
@@ -30,9 +30,18 @@ export const IntroSlide: React.FC = () => {
         <motion.div
           initial={{ scale: 0.5, opacity: 0 }}
           animate={{ scale: 1, opacity: 1 }}
-          transition={{ type: 'spring', stiffness: 180, damping: 14, delay: 0.15 }}
+          transition={{
+            type: "spring",
+            stiffness: 180,
+            damping: 14,
+            delay: 0.15,
+          }}
         >
-          <GiftBoxArt color="#B8452F" ribbon="#E3BD78" className="h-40 w-40 md:h-48 md:w-48 animate-pulse-glow" />
+          <GiftBoxArt
+            color="#B8452F"
+            ribbon="#E3BD78"
+            className="h-40 w-40 md:h-48 md:w-48 animate-pulse-glow"
+          />
         </motion.div>
         <div className="hidden md:block opacity-85 scale-75">
           <GiftBoxArt color="#4A1D1F" ribbon="#F4EAD6" />
@@ -56,7 +65,12 @@ export const IntroSlide: React.FC = () => {
         transition={{ duration: 0.6, delay: 0.45 }}
         className="mt-8 flex flex-wrap items-center justify-center gap-4"
       >
-        {['🎁 WIEK 13–36', '⚡ 4 MINIGIERKI', '🔀 SZALONE KOMUNIKATY', '🎄 NIC NIE JEST PEWNE'].map((item) => (
+        {[
+          "🎁 WIEK 13–36",
+          "⚡ 4 MINIGIERKI",
+          "🔀 SZALONE KOMUNIKATY",
+          "🎄 NIC NIE JEST PEWNE",
+        ].map((item) => (
           <span
             key={item}
             className="rounded-2xl border border-[#E3BD78]/35 bg-[#4A1D1F]/70 px-5 py-2.5 text-base md:text-xl font-bold text-[#F4EAD6] shadow-lg backdrop-blur-sm"
@@ -72,25 +86,25 @@ export const IntroSlide: React.FC = () => {
 export const RulesSlide: React.FC = () => {
   const cards = [
     {
-      num: '01',
-      emoji: '🏆',
-      title: 'WYGRYWASZ = BIERZESZ',
-      desc: '4 szybkie minigierki. Za wygraną zgarniasz prezent ze stołu nagród!',
-      bg: 'bg-[#1F4A3A]/85 border-[#E3BD78]/50',
+      num: "01",
+      emoji: "🏆",
+      title: "WYGRYWASZ = BIERZESZ",
+      desc: "4 szybkie minigierki. Za wygraną zgarniasz prezent ze stołu nagród!",
+      bg: "bg-[#1F4A3A]/85 border-[#E3BD78]/50",
     },
     {
-      num: '02',
-      emoji: '🔀',
-      title: 'KOMUNIKATY MIESZAJĄ',
-      desc: 'Co chwilę na ekranie wyskakuje zasada, która zamienia i kręci prezentami!',
-      bg: 'bg-[#4A1D1F]/85 border-[#E3BD78]/50',
+      num: "02",
+      emoji: "🔀",
+      title: "KOMUNIKATY MIESZAJĄ",
+      desc: "Co chwilę na ekranie wyskakuje zasada, która zamienia i kręci prezentami!",
+      bg: "bg-[#4A1D1F]/85 border-[#E3BD78]/50",
     },
     {
-      num: '03',
-      emoji: '⚡',
-      title: 'TY DECYDUJESZ',
-      desc: 'Chcesz biegać na scenę? Biegasz. Wolisz z miejsca i na telefonie? Kibicujesz i klikasz!',
-      bg: 'bg-[#2A0F12]/90 border-[#E3BD78]/50',
+      num: "03",
+      emoji: "⚡",
+      title: "TY DECYDUJESZ",
+      desc: "Chcesz biegać na scenę? Biegasz. Wolisz z miejsca i na telefonie? Kibicujesz i klikasz!",
+      bg: "bg-[#2A0F12]/90 border-[#E3BD78]/50",
     },
   ];
 
@@ -118,7 +132,11 @@ export const RulesSlide: React.FC = () => {
             key={c.num}
             initial={{ opacity: 0, y: 40, scale: 0.92 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
-            transition={{ delay: 0.18 + idx * 0.14, type: 'spring', stiffness: 150 }}
+            transition={{
+              delay: 0.18 + idx * 0.14,
+              type: "spring",
+              stiffness: 150,
+            }}
             className={`relative flex flex-col items-center rounded-3xl border-2 p-8 text-center shadow-2xl backdrop-blur-md ${c.bg}`}
           >
             <span className="absolute top-4 right-5 font-mono-num text-sm font-extrabold text-[#E3BD78]/60">
@@ -159,23 +177,17 @@ export const QrJoinSlide: React.FC<QrJoinSlideProps> = ({
   earlyWinnerLimit,
   connected,
 }) => {
-  const [qrDataUrl, setQrDataUrl] = useState<string>('');
+  const [qrDataUrl, setQrDataUrl] = useState<string>("");
 
   useEffect(() => {
-    QRCode.toDataURL(joinUrl, {
-      width: 520,
-      margin: 2,
-      color: {
-        dark: '#241012', // Tusz
-        light: '#F3E7D6', // Papier
-      },
-      errorCorrectionLevel: 'M',
-    })
+    createJoinQr(joinUrl, 600)
       .then(setQrDataUrl)
       .catch(() => {});
   }, [joinUrl]);
 
-  const earlyWinners = players.filter((p) => p.isEarlyWinner).slice(0, earlyWinnerLimit);
+  const earlyWinners = players
+    .filter((p) => p.isEarlyWinner)
+    .slice(0, earlyWinnerLimit);
 
   return (
     <div className="flex h-full w-full flex-col items-center justify-center px-6 md:px-12">
@@ -184,12 +196,14 @@ export const QrJoinSlide: React.FC<QrJoinSlideProps> = ({
         <motion.div
           initial={{ opacity: 0, scale: 0.88 }}
           animate={{ opacity: 1, scale: 1 }}
-          transition={{ type: 'spring', stiffness: 150 }}
+          transition={{ type: "spring", stiffness: 150 }}
           className="flex flex-col items-center lg:col-span-5"
         >
           <div className="relative rounded-[2.2rem] border-4 border-[#E3BD78] bg-[#F3E7D6] p-5 shadow-[0_20px_60px_rgba(0,0,0,0.65)]">
             <div className="mb-3 flex items-center justify-between px-2 text-[#241012]">
-              <span className="text-xs font-extrabold tracking-[0.2em] uppercase">SKANUJ APARATEM</span>
+              <span className="text-xs font-extrabold tracking-[0.2em] uppercase">
+                SKANUJ APARATEM
+              </span>
               <span className="rounded-full bg-[#1F4A3A] px-2.5 py-0.5 font-mono-num text-xs font-bold text-[#F4EAD6]">
                 POKÓJ: {roomCode}
               </span>
@@ -198,10 +212,12 @@ export const QrJoinSlide: React.FC<QrJoinSlideProps> = ({
               <img
                 src={qrDataUrl}
                 alt="Kod QR do dołączenia do gry"
-                className="h-64 w-64 sm:h-72 sm:w-72 md:h-80 md:w-80 rounded-2xl"
+                className="join-qr rounded-2xl"
               />
             ) : (
-              <div className="flex h-72 w-72 items-center justify-center text-[#241012]">Generowanie QR...</div>
+              <div className="flex h-72 w-72 items-center justify-center text-[#241012]">
+                Generowanie QR...
+              </div>
             )}
             <div className="mt-3 text-center">
               <p className="font-mono-num text-xs font-bold text-[#241012]/75 break-all max-w-[300px] mx-auto">
@@ -220,12 +236,14 @@ export const QrJoinSlide: React.FC<QrJoinSlideProps> = ({
             <span
               className={`inline-flex items-center gap-2 rounded-full px-3.5 py-1.5 text-xs font-bold border ${
                 connected
-                  ? 'bg-[#1F4A3A]/80 border-[#E3BD78]/50 text-[#F4EAD6]'
-                  : 'bg-[#B8452F]/70 border-[#F4EAD6]/40 text-[#F4EAD6]'
+                  ? "bg-[#1F4A3A]/80 border-[#E3BD78]/50 text-[#F4EAD6]"
+                  : "bg-[#B8452F]/70 border-[#F4EAD6]/40 text-[#F4EAD6]"
               }`}
             >
-              <span className={`h-2 w-2 rounded-full ${connected ? 'bg-emerald-400 animate-ping' : 'bg-amber-300'}`} />
-              {connected ? 'LIVE ONLINE' : 'Łączenie...'}
+              <span
+                className={`h-2 w-2 rounded-full ${connected ? "bg-emerald-400 animate-ping" : "bg-amber-300"}`}
+              />
+              {connected ? "LIVE ONLINE" : "Łączenie..."}
             </span>
           </div>
 
@@ -233,15 +251,18 @@ export const QrJoinSlide: React.FC<QrJoinSlideProps> = ({
             WSKAKUJ DO <span className="text-[#E3BD78]">GRY!</span>
           </h2>
           <p className="mt-2 text-lg md:text-xl text-[#F4EAD6]/85">
-            Zeskanuj kod QR, żeby zagrać w <strong className="text-[#E3BD78]">Quiz</strong>.
-            Pierwsze <strong className="text-[#E3BD78]">{earlyWinnerLimit} osób</strong> zgarnia bonusowy prezent za refleks!
+            Zeskanuj kod QR, żeby zagrać w{" "}
+            <strong className="text-[#E3BD78]">Quiz</strong>. Pierwsze{" "}
+            <strong className="text-[#E3BD78]">{earlyWinnerLimit} osób</strong>{" "}
+            zgarnia bonusowy prezent za refleks!
           </p>
 
           {/* Early Scanners Spotlight */}
           <div className="mt-6 rounded-3xl border-2 border-[#E3BD78]/60 bg-[#2A0F12]/80 p-5 backdrop-blur-md shadow-xl">
             <div className="mb-3 flex items-center justify-between">
               <div className="flex items-center gap-2 text-sm font-extrabold uppercase tracking-wider text-[#E3BD78]">
-                <Crown className="h-5 w-5" /> Szybkie Palce (Pierwsze {earlyWinnerLimit})
+                <Crown className="h-5 w-5" /> Szybkie Palce (Pierwsze{" "}
+                {earlyWinnerLimit})
               </div>
               <span className="font-mono-num text-sm font-bold text-[#F4EAD6]/70">
                 {earlyWinners.length} / {earlyWinnerLimit}
@@ -260,7 +281,7 @@ export const QrJoinSlide: React.FC<QrJoinSlideProps> = ({
                     key={p.id}
                     initial={{ scale: 0, rotate: -8 }}
                     animate={{ scale: 1, rotate: 0 }}
-                    transition={{ type: 'spring', stiffness: 260, damping: 16 }}
+                    transition={{ type: "spring", stiffness: 260, damping: 16 }}
                     className="flex items-center gap-2 rounded-2xl bg-[#E3BD78] px-4 py-2 text-[#241012] font-extrabold shadow-lg"
                   >
                     <span className="font-mono-num text-xs rounded-full bg-[#241012] text-[#E3BD78] px-2 py-0.5">
@@ -281,7 +302,12 @@ export const QrJoinSlide: React.FC<QrJoinSlideProps> = ({
                 <Users className="h-4 w-4 text-[#E3BD78]" /> Na pokładzie
               </div>
               <span className="font-mono-num text-2xl font-extrabold text-[#E3BD78]">
-                {players.length} {players.length === 1 ? 'osoba' : players.length < 5 && players.length > 1 ? 'osoby' : 'osób'}
+                {players.length}{" "}
+                {players.length === 1
+                  ? "osoba"
+                  : players.length < 5 && players.length > 1
+                    ? "osoby"
+                    : "osób"}
               </span>
             </div>
 
@@ -300,7 +326,9 @@ export const QrJoinSlide: React.FC<QrJoinSlideProps> = ({
                 ))}
               </AnimatePresence>
               {players.length === 0 && (
-                <span className="text-sm text-[#F4EAD6]/50">Wyciągnijcie telefony i skanujcie kod po lewej!</span>
+                <span className="text-sm text-[#F4EAD6]/50">
+                  Wyciągnijcie telefony i skanujcie kod po lewej!
+                </span>
               )}
             </div>
           </div>

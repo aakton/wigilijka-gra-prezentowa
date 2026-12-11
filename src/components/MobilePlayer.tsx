@@ -1,3 +1,4 @@
+import { sendPlayerEvent } from "../lib/roomTransport";
 import { fetchCloudConfig } from "../lib/cloud";
 import { imageToken } from "../lib/quiz";
 import { AnswerControl } from "./InteractiveQuestion";
@@ -97,61 +98,97 @@ export const MobilePlayer: React.FC<MobilePlayerProps> = ({ roomCode }) => {
   }, [mediaKey, mediaQuestionId, imageRetry]);
 
   const channelRef = useRef<RealtimeChannel | null>(null);
+  const identity = useRef({ joined, name, avatar });
+  identity.current = { joined, name, avatar };
+  const clockOffset = useRef(0);
+  const [sendError, setSendError] = useState("");
+  const acknowledged = Boolean(syncState?.playerResults?.[playerId]);
+  const sendJoin = () => {
+    const p = identity.current;
+    if (!p.joined || !p.name.trim()) return;
+    void sendPlayerEvent(roomCode, "player:join", {
+      id: playerId,
+      name: p.name.trim(),
+      avatar: p.avatar,
+      joinedAt: Date.now(),
+    }).catch(() => setSendError("Łączenie z prowadzącym…"));
+  };
 
   useEffect(() => {
     const ch = createRoomChannel(roomCode);
     channelRef.current = ch;
 
     ch.on("broadcast", { event: "host:sync" }, ({ payload }) => {
-      setSyncState(payload as HostSyncPayload);
+      const state = payload as HostSyncPayload;
+      if (state.serverTime) clockOffset.current = state.serverTime - Date.now();
+      setSyncState(state);
+      setSendError("");
     });
 
-    ch.subscribe((status) => {
-      if (status === "SUBSCRIBED") {
-        setConnected(true);
-        if (joined && name.trim()) {
-          ch.send({
-            type: "broadcast",
-            event: "player:join",
-            payload: {
-              id: playerId,
-              name: name.trim(),
-              avatar,
-              joinedAt: Date.now(),
-            },
-          });
-        }
-      } else {
-        setConnected(false);
-      }
-    });
-
+    // A small spread prevents 100 QR scans from becoming a same-millisecond channel-join storm.
+    const delay = window.setTimeout(
+      () =>
+        ch.subscribe((status) => {
+          setConnected(status === "SUBSCRIBED");
+          if (status === "SUBSCRIBED") sendJoin();
+        }),
+      Math.random() * 1000,
+    );
     return () => {
+      clearTimeout(delay);
       ch.unsubscribe();
     };
-  }, [roomCode, joined, playerId, name, avatar]);
+  }, [roomCode, playerId]);
 
-  // Periodic heartbeat/re-join in lobby until host acknowledges us
   useEffect(() => {
-    if (!connected || !joined || !name.trim()) return;
-    const acked = syncState?.playerResults?.[playerId];
-    if (acked) return;
-
-    const id = window.setInterval(() => {
-      channelRef.current?.send({
-        type: "broadcast",
-        event: "player:join",
-        payload: {
-          id: playerId,
-          name: name.trim(),
-          avatar,
-          joinedAt: Date.now(),
-        },
-      });
-    }, 2500);
-
+    if (!connected || !joined || acknowledged) return;
+    sendJoin();
+    const id = window.setInterval(sendJoin, 5000 + Math.random() * 2000);
     return () => clearInterval(id);
-  }, [connected, joined, name, avatar, playerId, syncState]);
+  }, [connected, joined, acknowledged, roomCode, playerId]);
+
+  // Retry until the host's next batched snapshot confirms the answer, not merely the HTTP server.
+  const acknowledgedQuestion =
+    syncState?.playerResults?.[playerId]?.answeredQuestionIndex;
+  useEffect(() => {
+    if (!syncState || syncState.phase !== "question") return;
+    const q = syncState.questionIndex,
+      value = selectedAnswers[q];
+    if (value === undefined || acknowledgedQuestion === q) return;
+    let pending = false;
+    const send = async () => {
+      if (pending) return;
+      pending = true;
+      try {
+        await sendPlayerEvent(roomCode, "player:answer", {
+          playerId,
+          questionIndex: q,
+          value,
+          answerIndex: typeof value === "number" ? value : -1,
+          roundId: syncState.roundId,
+          answeredAt: Date.now() + clockOffset.current,
+        });
+      } catch {
+        setSendError("Ponawiam wysłanie odpowiedzi…");
+      } finally {
+        pending = false;
+      }
+    };
+    void send();
+    const id = window.setInterval(
+      () => void send(),
+      3000 + Math.random() * 500,
+    );
+    return () => clearInterval(id);
+  }, [
+    syncState?.roundId,
+    syncState?.questionIndex,
+    syncState?.phase,
+    acknowledgedQuestion,
+    selectedAnswers,
+    roomCode,
+    playerId,
+  ]);
 
   // Local countdown during question
   useEffect(() => {
@@ -165,7 +202,7 @@ export const MobilePlayer: React.FC<MobilePlayerProps> = ({ roomCode }) => {
     const started = syncState.questionStartedAt;
 
     const tick = () => {
-      const elapsed = (Date.now() - started) / 1000;
+      const elapsed = (Date.now() + clockOffset.current - started) / 1000;
       setTimeLeft(Math.max(0, Math.ceil(total - elapsed)));
     };
     tick();
@@ -187,11 +224,6 @@ export const MobilePlayer: React.FC<MobilePlayerProps> = ({ roomCode }) => {
       JSON.stringify({ id: playerId, name: clean, avatar }),
     );
     setJoined(true);
-    channelRef.current?.send({
-      type: "broadcast",
-      event: "player:join",
-      payload: { id: playerId, name: clean, avatar, joinedAt: Date.now() },
-    });
   };
 
   const submitAnswer = (value: QuizAnswer) => {
@@ -199,7 +231,8 @@ export const MobilePlayer: React.FC<MobilePlayerProps> = ({ roomCode }) => {
       !connected ||
       !syncState ||
       syncState.phase !== "question" ||
-      Date.now() >
+      Date.now() + clockOffset.current < (syncState.questionStartedAt ?? 0) ||
+      Date.now() + clockOffset.current >
         (syncState.questionStartedAt ?? 0) +
           (syncState.question?.timeSeconds ?? 0) * 1000
     )
@@ -208,18 +241,6 @@ export const MobilePlayer: React.FC<MobilePlayerProps> = ({ roomCode }) => {
     if (selectedAnswers[qIdx] !== undefined) return;
 
     setSelectedAnswers((prev) => ({ ...prev, [qIdx]: value }));
-    channelRef.current?.send({
-      type: "broadcast",
-      event: "player:answer",
-      payload: {
-        playerId,
-        questionIndex: qIdx,
-        answerIndex: typeof value === "number" ? value : -1,
-        value,
-        roundId: syncState.roundId,
-        answeredAt: Date.now(),
-      },
-    });
   };
 
   useEffect(() => {
@@ -335,7 +356,7 @@ export const MobilePlayer: React.FC<MobilePlayerProps> = ({ roomCode }) => {
             </p>
           </div>
 
-          {myChoice !== undefined ? (
+          {myChoice !== undefined || acknowledgedQuestion === qIdx ? (
             <motion.div
               initial={{ scale: 0.85, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}
@@ -343,10 +364,15 @@ export const MobilePlayer: React.FC<MobilePlayerProps> = ({ roomCode }) => {
             >
               <Check className="h-14 w-14 text-[#E3BD78] mb-2" />
               <div className="font-display text-2xl font-extrabold text-[#F4EAD6]">
-                ODPOWIEDŹ WYSŁANA
+                {acknowledgedQuestion === qIdx
+                  ? "ODPOWIEDŹ PRZYJĘTA"
+                  : "ZAPISUJĘ ODPOWIEDŹ…"}
               </div>
               <p className="mt-1 text-sm text-[#F4EAD6]/75">
-                Patrz na duży ekran!
+                {sendError ||
+                  (acknowledgedQuestion === qIdx
+                    ? "Patrz na duży ekran!"
+                    : "Czekam na potwierdzenie prowadzącego.")}
               </p>
             </motion.div>
           ) : mediaKey && !images[mediaKey] ? (
@@ -371,7 +397,11 @@ export const MobilePlayer: React.FC<MobilePlayerProps> = ({ roomCode }) => {
                   : syncState.question.imageUrl,
               }}
               onSubmit={submitAnswer}
-              disabled={!connected || timeLeft <= 0}
+              disabled={
+                !connected ||
+                timeLeft <= 0 ||
+                timeLeft > syncState.question.timeSeconds
+              }
             />
           )}
         </div>
@@ -382,7 +412,7 @@ export const MobilePlayer: React.FC<MobilePlayerProps> = ({ roomCode }) => {
   // 3. Reveal screen on phone
   if (syncState?.phase === "reveal") {
     const qIdx = syncState.questionIndex;
-    const answered = selectedAnswers[qIdx] !== undefined;
+    const answered = acknowledgedQuestion === qIdx;
     const isCorrect = myResult?.lastCorrect;
 
     return (

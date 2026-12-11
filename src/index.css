@@ -323,3 +323,98 @@ figcaption {
   cursor: pointer;
   color: #e3bd78;
 }
+
+/* The public show opens with an entirely clean stage. M deliberately reveals controls. */
+.presentation-live:not(.controls-open) main button,
+.presentation-live:not(.controls-open) .organizer-control,
+.presentation-live:not(.controls-open) .organizer-only {
+  display: none !important;
+}
+.organizer-menu {
+  position: fixed;
+  z-index: 35;
+  bottom: 64px;
+  left: 18px;
+  right: 18px;
+  max-width: 1100px;
+  margin: auto;
+  border: 1px solid #e3bd78;
+  border-radius: 20px;
+  padding: 18px;
+  background: #1c0b0df5;
+  color: #f4ead6;
+  box-shadow: 0 12px 60px #0008;
+  font-size: 12px;
+  backdrop-filter: blur(16px);
+}
+.organizer-menu p {
+  margin: 8px 0;
+  color: #e3bd78;
+}
+.organizer-menu button,
+.organizer-menu select,
+.organizer-menu input[type="number"] {
+  background: #2a0f12;
+  border: 1px solid #e3bd7866;
+  border-radius: 8px;
+  padding: 7px 10px;
+  color: #f4ead6;
+}
+.organizer-menu input[type="number"] {
+  width: 65px;
+}
+.organizer-menu strong {
+  color: #e3bd78;
+  letter-spacing: 0.12em;
+}
+.presentation-rehearsal::after {
+  content: "PRÓBA";
+  position: fixed;
+  right: 18px;
+  top: 14px;
+  color: #e3bd78;
+  border: 1px solid #e3bd7866;
+  border-radius: 20px;
+  padding: 4px 12px;
+  font-size: 10px;
+  letter-spacing: 0.18em;
+  z-index: 30;
+  pointer-events: none;
+}
+.presentation-live:not(.controls-open) .melody-mystery-help {
+  display: none;
+}
+.presentation-live:not(.controls-open) .leaflet-control-zoom {
+  display: none !important;
+}
+.timeline-preview {
+  width: 100%;
+  max-width: 1000px;
+}
+.timeline-preview > div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 14px;
+}
+.timeline-preview span {
+  background: #2a0f12;
+  border: 1px solid #e3bd78;
+  border-radius: 20px;
+  padding: 20px 28px;
+  color: #f4ead6;
+  font-size: clamp(20px, 2vw, 32px);
+  font-weight: 700;
+}
+.join-qr {
+  width: clamp(250px, 28vw, 400px);
+  height: auto;
+  max-height: 54vh;
+  object-fit: contain;
+}
+@media (max-height: 800px) {
+  .announcement-card {
+    padding-top: 28px;
+    padding-bottom: 28px;
+  }
+}

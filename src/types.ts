@@ -130,6 +130,7 @@ export interface HostSyncPayload {
   questionIndex: number;
   totalQuestions: number;
   roundId?: number;
+  serverTime?: number;
   question?: Omit<
     QuizQuestion,
     "target" | "correctIndex" | "acceptedAnswers" | "answerLabel" | "sourceUrl"
@@ -154,6 +155,7 @@ export interface HostSyncPayload {
       isEarlyWinner: boolean;
       score: number;
       rank: number;
+      answeredQuestionIndex?: number;
       lastCorrect?: boolean;
       lastPoints?: number;
     }
