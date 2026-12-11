@@ -1,10 +1,21 @@
-import React, { useEffect, useState } from 'react';
-import { motion } from 'framer-motion';
-import confetti from 'canvas-confetti';
-import QRCode from 'qrcode';
-import { Award, CheckCircle2, Edit3, Play, SkipForward, Sparkles, Trophy, Users } from 'lucide-react';
-import { Player, QuizPhase, QuizQuestion } from '../../types';
-import { sound } from '../../lib/sound';
+import { QuestionVisual, GuessMap } from "../InteractiveQuestion";
+import { KIND_LABELS } from "../../lib/quiz";
+import React, { useEffect, useState } from "react";
+import { motion } from "framer-motion";
+import confetti from "canvas-confetti";
+import QRCode from "qrcode";
+import {
+  Award,
+  CheckCircle2,
+  Edit3,
+  Play,
+  SkipForward,
+  Sparkles,
+  Trophy,
+  Users,
+} from "lucide-react";
+import { Player, QuizPhase, QuizQuestion } from "../../types";
+import { sound } from "../../lib/sound";
 
 interface QuizSlideProps {
   questions: QuizQuestion[];
@@ -23,10 +34,10 @@ interface QuizSlideProps {
 }
 
 const OPTION_STYLES = [
-  { letter: 'A', bg: 'bg-[#B8452F]', border: 'border-[#F4EAD6]/60' }, // Czerwień
-  { letter: 'B', bg: 'bg-[#1F4A3A]', border: 'border-[#E3BD78]/70' }, // Butelkowa zieleń
-  { letter: 'C', bg: 'bg-[#B07A32]', border: 'border-[#F4EAD6]/60' }, // Stare złoto
-  { letter: 'D', bg: 'bg-[#4A1D1F]', border: 'border-[#E3BD78]/70' }, // Wino
+  { letter: "A", bg: "bg-[#B8452F]", border: "border-[#F4EAD6]/60" }, // Czerwień
+  { letter: "B", bg: "bg-[#1F4A3A]", border: "border-[#E3BD78]/70" }, // Butelkowa zieleń
+  { letter: "C", bg: "bg-[#B07A32]", border: "border-[#F4EAD6]/60" }, // Stare złoto
+  { letter: "D", bg: "bg-[#4A1D1F]", border: "border-[#E3BD78]/70" }, // Wino
 ];
 
 export const QuizSlide: React.FC<QuizSlideProps> = ({
@@ -44,7 +55,7 @@ export const QuizSlide: React.FC<QuizSlideProps> = ({
   onOpenEditor,
   onAdvanceSlide,
 }) => {
-  const [miniQr, setMiniQr] = useState('');
+  const [miniQr, setMiniQr] = useState("");
   const [timeLeft, setTimeLeft] = useState(8);
 
   const currentQ = questions[questionIndex];
@@ -53,7 +64,7 @@ export const QuizSlide: React.FC<QuizSlideProps> = ({
     QRCode.toDataURL(joinUrl, {
       width: 220,
       margin: 1,
-      color: { dark: '#241012', light: '#F3E7D6' },
+      color: { dark: "#241012", light: "#F3E7D6" },
     })
       .then(setMiniQr)
       .catch(() => {});
@@ -61,7 +72,7 @@ export const QuizSlide: React.FC<QuizSlideProps> = ({
 
   // Countdown timer during active question
   useEffect(() => {
-    if (phase !== 'question' || !currentQ) return;
+    if (phase !== "question" || !currentQ) return;
 
     const update = () => {
       const elapsed = (Date.now() - questionStartedAt) / 1000;
@@ -79,18 +90,20 @@ export const QuizSlide: React.FC<QuizSlideProps> = ({
 
   // Trigger confetti on podium
   useEffect(() => {
-    if (phase === 'podium') {
+    if (phase === "podium") {
       sound.playFanfare();
       confetti({
         particleCount: 110,
         spread: 95,
         origin: { y: 0.6 },
-        colors: ['#E3BD78', '#F4EAD6', '#B8452F', '#1F4A3A'],
+        colors: ["#E3BD78", "#F4EAD6", "#B8452F", "#1F4A3A"],
       });
     }
   }, [phase]);
 
-  const sortedPlayers = [...players].sort((a, b) => b.score - a.score || a.joinOrder - b.joinOrder);
+  const sortedPlayers = [...players].sort(
+    (a, b) => b.score - a.score || a.joinOrder - b.joinOrder,
+  );
 
   // Answers distribution for current question
   const counts = [0, 0, 0, 0];
@@ -106,7 +119,7 @@ export const QuizSlide: React.FC<QuizSlideProps> = ({
   }
 
   // Lobby View
-  if (phase === 'lobby') {
+  if (phase === "lobby") {
     return (
       <div className="flex h-full w-full flex-col items-center justify-center px-6 md:px-12">
         <div className="grid w-full max-w-6xl grid-cols-1 gap-8 lg:grid-cols-12 items-center">
@@ -118,18 +131,23 @@ export const QuizSlide: React.FC<QuizSlideProps> = ({
               RAPID <span className="text-[#E3BD78]">QUIZ + QR</span>
             </h2>
             <p className="mt-4 text-xl md:text-2xl text-[#F4EAD6]/85 max-w-2xl">
-              {questions.length} błyskawicznych pytań! Liczy się wiedza I szybkość.
+              {questions.length} błyskawicznych pytań! Liczy się celność, pamięć
+              i spostrzegawczość.
             </p>
 
             {/* Reward Pills */}
             <div className="mt-6 flex flex-wrap justify-center lg:justify-start gap-3">
               <div className="flex items-center gap-2 rounded-2xl border-2 border-[#E3BD78] bg-[#2A0F12]/90 px-5 py-3 shadow-lg">
                 <Trophy className="h-6 w-6 text-[#E3BD78]" />
-                <span className="text-lg font-extrabold text-[#E3BD78]">TOP 3 = PO 2 PREZENTY!</span>
+                <span className="text-lg font-extrabold text-[#E3BD78]">
+                  TOP 3 = PO 2 PREZENTY!
+                </span>
               </div>
               <div className="flex items-center gap-2 rounded-2xl border border-[#F4EAD6]/35 bg-[#14231E]/85 px-5 py-3 shadow-lg">
                 <Award className="h-6 w-6 text-[#F4EAD6]" />
-                <span className="text-lg font-bold text-[#F4EAD6]">TOP 4–10 = PO 1 PREZENCIE</span>
+                <span className="text-lg font-bold text-[#F4EAD6]">
+                  TOP 4–10 = PO 1 PREZENCIE
+                </span>
               </div>
             </div>
 
@@ -139,13 +157,15 @@ export const QuizSlide: React.FC<QuizSlideProps> = ({
                 onClick={onStartQuiz}
                 className="flex items-center gap-3 rounded-2xl bg-[#E3BD78] px-8 py-4 text-xl font-extrabold text-[#241012] shadow-xl hover:bg-[#F4EAD6] transition cursor-pointer"
               >
-                <Play className="h-6 w-6 fill-current" /> START QUIZU (lub pilotem →)
+                <Play className="h-6 w-6 fill-current" /> START QUIZU (lub
+                pilotem →)
               </button>
               <button
                 onClick={onOpenEditor}
                 className="flex items-center gap-2 rounded-2xl border-2 border-[#E3BD78]/50 bg-[#2A0F12]/80 px-5 py-4 text-base font-bold text-[#F4EAD6] hover:bg-[#4A1D1F] transition cursor-pointer"
               >
-                <Edit3 className="h-5 w-5 text-[#E3BD78]" /> Edytuj pytania ({questions.length})
+                <Edit3 className="h-5 w-5 text-[#E3BD78]" /> Edytuj pytania (
+                {questions.length})
               </button>
             </div>
           </div>
@@ -156,9 +176,16 @@ export const QuizSlide: React.FC<QuizSlideProps> = ({
               <div className="mb-2 text-xs font-extrabold tracking-widest text-[#241012] uppercase">
                 SPÓŹNIONY? DOŁĄCZ TERAZ!
               </div>
-              {miniQr && <img src={miniQr} alt="QR Quiz" className="h-48 w-48 rounded-xl mx-auto" />}
+              {miniQr && (
+                <img
+                  src={miniQr}
+                  alt="QR Quiz"
+                  className="h-48 w-48 rounded-xl mx-auto"
+                />
+              )}
               <div className="mt-3 flex items-center justify-center gap-2 font-mono-num text-sm font-extrabold text-[#1F4A3A]">
-                <Users className="h-4 w-4" /> {players.length} graczy gotowych • {roomCode}
+                <Users className="h-4 w-4" /> {players.length} graczy gotowych •{" "}
+                {roomCode}
               </div>
             </div>
           </div>
@@ -168,9 +195,10 @@ export const QuizSlide: React.FC<QuizSlideProps> = ({
   }
 
   // Question / Reveal View
-  if ((phase === 'question' || phase === 'reveal') && currentQ) {
-    const isReveal = phase === 'reveal';
-    const progressPct = currentQ.timeSeconds > 0 ? (timeLeft / currentQ.timeSeconds) * 100 : 0;
+  if ((phase === "question" || phase === "reveal") && currentQ) {
+    const isReveal = phase === "reveal";
+    const progressPct =
+      currentQ.timeSeconds > 0 ? (timeLeft / currentQ.timeSeconds) * 100 : 0;
 
     return (
       <div className="flex h-full w-full flex-col justify-between px-6 py-8 md:px-14 md:py-10">
@@ -187,14 +215,16 @@ export const QuizSlide: React.FC<QuizSlideProps> = ({
 
           <div className="flex items-center gap-4">
             <div className="rounded-2xl border border-[#F4EAD6]/25 bg-[#1C0B0D]/80 px-4 py-2 font-mono-num text-base font-bold text-[#F4EAD6]">
-              Odpowiedzi: <span className="text-[#E3BD78]">{answeredCount}</span> / {players.length}
+              Odpowiedzi:{" "}
+              <span className="text-[#E3BD78]">{answeredCount}</span> /{" "}
+              {players.length}
             </div>
             {!isReveal ? (
               <div
                 className={`flex h-14 w-14 items-center justify-center rounded-2xl font-mono-num text-3xl font-extrabold border-2 ${
                   timeLeft <= 3
-                    ? 'bg-[#B8452F] border-[#F4EAD6] text-[#F4EAD6] animate-bounce'
-                    : 'bg-[#2A0F12] border-[#E3BD78] text-[#E3BD78]'
+                    ? "bg-[#B8452F] border-[#F4EAD6] text-[#F4EAD6] animate-bounce"
+                    : "bg-[#2A0F12] border-[#E3BD78] text-[#E3BD78]"
                 }`}
               >
                 {timeLeft}
@@ -204,7 +234,9 @@ export const QuizSlide: React.FC<QuizSlideProps> = ({
                 onClick={onNextQuestion}
                 className="flex items-center gap-2 rounded-2xl bg-[#E3BD78] px-5 py-3 text-base font-extrabold text-[#241012] shadow-lg hover:bg-[#F4EAD6] transition cursor-pointer"
               >
-                {questionIndex < questions.length - 1 ? 'Następne pytanie' : 'Pokaż Podium!'}
+                {questionIndex < questions.length - 1
+                  ? "Następne pytanie"
+                  : "Pokaż Podium!"}
                 <SkipForward className="h-5 w-5" />
               </button>
             )}
@@ -233,46 +265,44 @@ export const QuizSlide: React.FC<QuizSlideProps> = ({
           </h3>
         </motion.div>
 
-        {/* Options Grid */}
-        <div className="mt-6 grid grid-cols-1 gap-4 md:grid-cols-2">
-          {currentQ.options.map((opt, idx) => {
-            const style = OPTION_STYLES[idx];
-            const isCorrect = idx === currentQ.correctIndex;
-            const voteCount = counts[idx];
-            const votePct = answeredCount > 0 ? Math.round((voteCount / answeredCount) * 100) : 0;
-
-            return (
-              <div
-                key={idx}
-                className={`relative overflow-hidden flex items-center justify-between rounded-2xl border-2 px-6 py-5 transition-all duration-300 shadow-xl ${style.bg} ${
-                  isReveal
-                    ? isCorrect
-                      ? 'ring-4 ring-[#E3BD78] border-[#F4EAD6] scale-[1.02]'
-                      : 'opacity-40 border-transparent'
-                    : style.border
-                }`}
-              >
-                <div className="relative z-10 flex items-center gap-4">
-                  <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-[#1C0B0D]/75 font-mono-num text-2xl font-extrabold text-[#E3BD78]">
-                    {style.letter}
-                  </span>
-                  <span className="text-xl sm:text-2xl font-bold text-[#F4EAD6] text-left leading-tight">
-                    {opt}
-                  </span>
-                </div>
-
-                {isReveal && (
-                  <div className="relative z-10 flex items-center gap-2">
-                    {isCorrect && <CheckCircle2 className="h-7 w-7 text-[#E3BD78]" />}
-                    <span className="rounded-xl bg-[#1C0B0D]/80 px-3 py-1 font-mono-num text-lg font-extrabold text-[#F4EAD6]">
-                      {voteCount} ({votePct}%)
-                    </span>
-                  </div>
+        {currentQ.kind ? (
+          <div className="round-visual mt-3">
+            <p className="round-kicker text-center">
+              {KIND_LABELS[currentQ.kind]}
+            </p>
+            {isReveal ? (
+              <div className="text-center">
+                <p className="text-2xl font-bold text-[#E3BD78]">
+                  {currentQ.answerLabel}
+                </p>
+                {currentQ.kind === "geo" ? (
+                  <GuessMap
+                    key={currentQ.id}
+                    target={currentQ.target as { lat: number; lng: number }}
+                    guesses={
+                      players
+                        .map((p) => p.answers[questionIndex]?.value)
+                        .filter(Boolean) as { lat: number; lng: number }[]
+                    }
+                  />
+                ) : (
+                  <QuestionVisual q={currentQ} reveal />
                 )}
               </div>
-            );
-          })}
-        </div>
+            ) : (
+              <QuestionVisual q={currentQ} />
+            )}
+          </div>
+        ) : (
+          <div className="mt-6 grid grid-cols-2 gap-3">
+            {currentQ.options.map((o, i) => (
+              <div className="order-row" key={i}>
+                {o}
+                {isReveal && i === currentQ.correctIndex ? " ✓" : ""}
+              </div>
+            ))}
+          </div>
+        )}
 
         {/* Mini Leaderboard strip on reveal */}
         {isReveal && sortedPlayers.length > 0 && (
@@ -288,7 +318,9 @@ export const QuizSlide: React.FC<QuizSlideProps> = ({
                 <span className="font-mono-num text-[#E3BD78]">#{i + 1}</span>
                 <span>{p.avatar}</span>
                 <span>{p.name}</span>
-                <span className="font-mono-num text-xs text-[#E3BD78]">({p.score})</span>
+                <span className="font-mono-num text-xs text-[#E3BD78]">
+                  ({p.score})
+                </span>
               </span>
             ))}
           </div>
@@ -316,7 +348,9 @@ export const QuizSlide: React.FC<QuizSlideProps> = ({
 
       {sortedPlayers.length === 0 ? (
         <div className="rounded-3xl border border-[#E3BD78]/40 bg-[#2A0F12]/85 p-8 text-center">
-          <p className="text-xl text-[#F4EAD6]/80">Brak graczy w tym pokoju — czas na kolejny slajd!</p>
+          <p className="text-xl text-[#F4EAD6]/80">
+            Brak graczy w tym pokoju — czas na kolejny slajd!
+          </p>
         </div>
       ) : (
         <div className="w-full max-w-5xl space-y-6">
@@ -327,22 +361,28 @@ export const QuizSlide: React.FC<QuizSlideProps> = ({
                 key={p.id}
                 initial={{ opacity: 0, y: 30, scale: 0.9 }}
                 animate={{ opacity: 1, y: 0, scale: 1 }}
-                transition={{ delay: idx * 0.15, type: 'spring' }}
+                transition={{ delay: idx * 0.15, type: "spring" }}
                 className={`relative flex flex-col items-center rounded-3xl border-2 p-6 text-center shadow-2xl ${
                   idx === 0
-                    ? 'border-[#F4EAD6] bg-gradient-to-b from-[#E3BD78] to-[#B07A32] text-[#241012]'
-                    : 'border-[#E3BD78] bg-[#2A0F12]/90 text-[#F4EAD6]'
+                    ? "border-[#F4EAD6] bg-gradient-to-b from-[#E3BD78] to-[#B07A32] text-[#241012]"
+                    : "border-[#E3BD78] bg-[#2A0F12]/90 text-[#F4EAD6]"
                 }`}
               >
                 <span className="font-mono-num text-sm font-extrabold uppercase tracking-widest opacity-80">
                   MIEJSCE #{idx + 1}
                 </span>
                 <div className="my-2 text-5xl">{p.avatar}</div>
-                <div className="font-display text-3xl font-extrabold truncate max-w-full">{p.name}</div>
-                <div className="font-mono-num text-xl font-bold mt-1">{p.score} pkt</div>
+                <div className="font-display text-3xl font-extrabold truncate max-w-full">
+                  {p.name}
+                </div>
+                <div className="font-mono-num text-xl font-bold mt-1">
+                  {p.score} pkt
+                </div>
                 <div
                   className={`mt-3 rounded-full px-4 py-1 text-xs font-extrabold uppercase ${
-                    idx === 0 ? 'bg-[#241012] text-[#E3BD78]' : 'bg-[#E3BD78] text-[#241012]'
+                    idx === 0
+                      ? "bg-[#241012] text-[#E3BD78]"
+                      : "bg-[#E3BD78] text-[#241012]"
                   }`}
                 >
                   🎁🎁 2 PREZENTY!
@@ -363,10 +403,14 @@ export const QuizSlide: React.FC<QuizSlideProps> = ({
                     key={p.id}
                     className="flex items-center gap-2 rounded-2xl border border-[#E3BD78]/35 bg-[#2A0F12]/80 px-4 py-2 text-base font-bold text-[#F4EAD6]"
                   >
-                    <span className="font-mono-num text-[#E3BD78]">#{i + 4}</span>
+                    <span className="font-mono-num text-[#E3BD78]">
+                      #{i + 4}
+                    </span>
                     <span>{p.avatar}</span>
                     <span>{p.name}</span>
-                    <span className="font-mono-num text-xs text-[#F4EAD6]/60">{p.score}</span>
+                    <span className="font-mono-num text-xs text-[#F4EAD6]/60">
+                      {p.score}
+                    </span>
                   </div>
                 ))}
               </div>

@@ -1,4 +1,6 @@
-import React, { useEffect, useState } from 'react';
+import { QuestionEditor } from "./QuestionEditor";
+import { validateQuestions } from "../lib/quiz";
+import React, { useEffect, useState, useRef } from "react";
 import {
   Check,
   Cloud,
@@ -10,51 +12,92 @@ import {
   RefreshCw,
   Trash2,
   Upload,
-} from 'lucide-react';
+} from "lucide-react";
 import {
   DEFAULT_MELODY_TRACKS,
   DEFAULT_QUIZ_QUESTIONS,
   SLIDES,
-} from '../data/gameData';
+} from "../data/gameData";
 import {
   deleteAudioFile,
   fetchCloudConfig,
   saveCloudConfig,
   uploadAudioFile,
-} from '../lib/cloud';
-import { MelodyTrack, QuizQuestion, SlideOverride } from '../types';
-import { StarGlyph } from './CustomArt';
+} from "../lib/cloud";
+import {
+  CloudConfig,
+  MelodyTrack,
+  QuizQuestion,
+  SlideOverride,
+} from "../types";
+import { StarGlyph } from "./CustomArt";
 
-type Tab = 'tracks' | 'quiz' | 'slides';
+type Tab = "tracks" | "quiz" | "slides";
 
 export const OrganizerEditor: React.FC = () => {
-  const [tab, setTab] = useState<Tab>('tracks');
+  const baseline = useRef<CloudConfig | null>(null);
+  const [dirty, setDirty] = useState<Set<string>>(new Set());
+  const [tab, setTab] = useState<Tab>("tracks");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const [tracks, setTracks] = useState<MelodyTrack[]>(DEFAULT_MELODY_TRACKS);
-  const [questions, setQuestions] = useState<QuizQuestion[]>(DEFAULT_QUIZ_QUESTIONS);
-  const [slideOverrides, setSlideOverrides] = useState<Record<string, SlideOverride>>({});
-  const [earlyWinnerLimit, setEarlyWinnerLimit] = useState<number>(5);
+  const [tracks, setTracksState] = useState<MelodyTrack[]>(
+    DEFAULT_MELODY_TRACKS,
+  );
+  const [questions, setQuestionsState] = useState<QuizQuestion[]>(
+    DEFAULT_QUIZ_QUESTIONS,
+  );
+  const [slideOverrides, setSlideOverridesState] = useState<
+    Record<string, SlideOverride>
+  >({});
+  const [earlyWinnerLimit, setEarlyWinnerLimitState] = useState<number>(5);
   const [updatedAt, setUpdatedAt] = useState<string | undefined>();
+
+  const mark = (field: string) => setDirty((prev) => new Set([...prev, field]));
+  const setTracks = (value: React.SetStateAction<MelodyTrack[]>) => {
+    mark("tracks");
+    setTracksState(value);
+  };
+  const setQuestions = (value: React.SetStateAction<QuizQuestion[]>) => {
+    mark("questions");
+    setQuestionsState(value);
+  };
+  const setSlideOverrides = (
+    value: React.SetStateAction<Record<string, SlideOverride>>,
+  ) => {
+    mark("slideOverrides");
+    setSlideOverridesState(value);
+  };
+  const setEarlyWinnerLimit = (value: number) => {
+    mark("earlyWinnerLimit");
+    setEarlyWinnerLimitState(value);
+  };
 
   const loadFromCloud = async () => {
     setLoading(true);
     setError(null);
     try {
       const cfg = await fetchCloudConfig();
+      baseline.current = cfg;
+      setDirty(new Set());
       if (cfg) {
-        if (cfg.tracks && cfg.tracks.length > 0) setTracks(cfg.tracks);
-        if (cfg.questions && cfg.questions.length > 0) setQuestions(cfg.questions);
-        if (cfg.slideOverrides) setSlideOverrides(cfg.slideOverrides);
-        if (cfg.earlyWinnerLimit) setEarlyWinnerLimit(cfg.earlyWinnerLimit);
+        if (cfg.tracks && cfg.tracks.length > 0) setTracksState(cfg.tracks);
+        if (cfg.questions && cfg.questions.length > 0)
+          setQuestionsState(cfg.questions);
+        if (cfg.slideOverrides) setSlideOverridesState(cfg.slideOverrides);
+        if (cfg.earlyWinnerLimit)
+          setEarlyWinnerLimitState(cfg.earlyWinnerLimit);
         setUpdatedAt(cfg.updatedAt);
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Nie udało się wczytać danych z chmury');
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Nie udało się wczytać danych z chmury",
+      );
     } finally {
       setLoading(false);
     }
@@ -68,17 +111,27 @@ export const OrganizerEditor: React.FC = () => {
     setSaving(true);
     setError(null);
     try {
-      const res = await saveCloudConfig({
-        tracks,
-        questions,
-        slideOverrides,
-        earlyWinnerLimit,
-      });
+      validateQuestions(questions);
+      const changes: CloudConfig = {};
+      if (dirty.has("tracks")) changes.tracks = tracks;
+      if (dirty.has("questions")) changes.questions = questions;
+      if (dirty.has("slideOverrides")) changes.slideOverrides = slideOverrides;
+      if (dirty.has("earlyWinnerLimit"))
+        changes.earlyWinnerLimit = earlyWinnerLimit;
+      if (!Object.keys(changes).length) {
+        setSavedNotice("Nie ma nowych zmian do zapisania.");
+        return;
+      }
+      const res = await saveCloudConfig(changes, baseline.current);
+      baseline.current = res;
+      setDirty(new Set());
       setUpdatedAt(res.updatedAt);
-      setSavedNotice('Zapisano w chmurze! Ekran prowadzącego zaktualizował się na żywo.');
+      setSavedNotice(
+        "Zapisano w chmurze! Ekran prowadzącego zaktualizował się na żywo.",
+      );
       setTimeout(() => setSavedNotice(null), 3500);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Błąd zapisu w chmurze');
+      setError(err instanceof Error ? err.message : "Błąd zapisu w chmurze");
     } finally {
       setSaving(false);
     }
@@ -97,10 +150,11 @@ export const OrganizerEditor: React.FC = () => {
         const uploaded = await uploadAudioFile(file);
         added.push({
           id: `mp3-${Date.now()}-${i}`,
-          title: file.name.replace(/\.[^/.]+$/, ''),
-          artist: 'Wykonawca',
-          hint: '',
-          startMode: (tracks.length + i) % 2 === 1 ? 'Od środka' : 'Od początku',
+          title: file.name.replace(/\.[^/.]+$/, ""),
+          artist: "Wykonawca",
+          hint: "",
+          startMode:
+            (tracks.length + i) % 2 === 1 ? "Od środka" : "Od początku",
           startSeconds: 40,
           audioUrl: uploaded.publicUrl,
           storagePath: uploaded.path,
@@ -110,19 +164,26 @@ export const OrganizerEditor: React.FC = () => {
       const nextTracks = [...tracks, ...added];
       setTracks(nextTracks);
       // Auto-save right after upload so nothing gets lost!
-      const res = await saveCloudConfig({ tracks: nextTracks });
+      const res = await saveCloudConfig(
+        { tracks: nextTracks },
+        baseline.current,
+      );
+      baseline.current = res;
+      setDirty((prev) => new Set([...prev].filter((x) => x !== "tracks")));
       setUpdatedAt(res.updatedAt);
       setSavedNotice(`Wgrano ${added.length} plik(i) MP3 do chmury!`);
       setTimeout(() => setSavedNotice(null), 3500);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Błąd wysyłania MP3');
+      setError(err instanceof Error ? err.message : "Błąd wysyłania MP3");
     } finally {
       setUploading(false);
-      e.target.value = '';
+      e.target.value = "";
     }
   };
 
-  const editableSlides = SLIDES.filter((s) => s.kind === 'komunikat' || s.kind === 'intro' || s.kind === 'finale');
+  const editableSlides = SLIDES.filter(
+    (s) => s.kind === "komunikat" || s.kind === "intro" || s.kind === "finale",
+  );
   const stageUrl = `${window.location.origin}${window.location.pathname}`;
 
   return (
@@ -137,7 +198,8 @@ export const OrganizerEditor: React.FC = () => {
                 Panel Współorganizatora (Chmura)
               </h1>
               <p className="text-xs text-[#F4EAD6]/70">
-                Dodawaj MP3, edytuj pytania i komunikaty — wszystko synchronizuje się z ekranem głównym.
+                Dodawaj MP3, edytuj pytania i komunikaty — wszystko
+                synchronizuje się z ekranem głównym.
               </p>
             </div>
           </div>
@@ -147,7 +209,9 @@ export const OrganizerEditor: React.FC = () => {
               onClick={loadFromCloud}
               className="flex items-center gap-1.5 rounded-xl border border-[#E3BD78]/40 bg-[#2A0F12] px-3 py-2 text-xs font-bold hover:bg-[#4A1D1F] cursor-pointer"
             >
-              <RefreshCw className={`h-3.5 w-3.5 text-[#E3BD78] ${loading ? 'animate-spin' : ''}`} />
+              <RefreshCw
+                className={`h-3.5 w-3.5 text-[#E3BD78] ${loading ? "animate-spin" : ""}`}
+              />
               Odśwież
             </button>
             <a
@@ -176,25 +240,31 @@ export const OrganizerEditor: React.FC = () => {
         {/* Tabs */}
         <div className="mb-6 grid grid-cols-3 gap-2 rounded-2xl border border-[#E3BD78]/35 bg-[#1C0B0D]/80 p-1.5">
           <button
-            onClick={() => setTab('tracks')}
+            onClick={() => setTab("tracks")}
             className={`flex items-center justify-center gap-2 rounded-xl py-3 text-xs sm:text-sm font-extrabold transition cursor-pointer ${
-              tab === 'tracks' ? 'bg-[#E3BD78] text-[#241012]' : 'text-[#F4EAD6]/75 hover:text-[#F4EAD6]'
+              tab === "tracks"
+                ? "bg-[#E3BD78] text-[#241012]"
+                : "text-[#F4EAD6]/75 hover:text-[#F4EAD6]"
             }`}
           >
             <Music2 className="h-4 w-4" /> Utwory MP3 ({tracks.length})
           </button>
           <button
-            onClick={() => setTab('quiz')}
+            onClick={() => setTab("quiz")}
             className={`flex items-center justify-center gap-2 rounded-xl py-3 text-xs sm:text-sm font-extrabold transition cursor-pointer ${
-              tab === 'quiz' ? 'bg-[#E3BD78] text-[#241012]' : 'text-[#F4EAD6]/75 hover:text-[#F4EAD6]'
+              tab === "quiz"
+                ? "bg-[#E3BD78] text-[#241012]"
+                : "text-[#F4EAD6]/75 hover:text-[#F4EAD6]"
             }`}
           >
             ❓ Quiz ({questions.length})
           </button>
           <button
-            onClick={() => setTab('slides')}
+            onClick={() => setTab("slides")}
             className={`flex items-center justify-center gap-2 rounded-xl py-3 text-xs sm:text-sm font-extrabold transition cursor-pointer ${
-              tab === 'slides' ? 'bg-[#E3BD78] text-[#241012]' : 'text-[#F4EAD6]/75 hover:text-[#F4EAD6]'
+              tab === "slides"
+                ? "bg-[#E3BD78] text-[#241012]"
+                : "text-[#F4EAD6]/75 hover:text-[#F4EAD6]"
             }`}
           >
             <Megaphone className="h-4 w-4" /> Komunikaty
@@ -204,21 +274,25 @@ export const OrganizerEditor: React.FC = () => {
         {loading ? (
           <div className="flex flex-col items-center justify-center py-20 text-[#E3BD78]">
             <Loader2 className="h-10 w-10 animate-spin mb-3" />
-            <span className="text-sm font-bold">Ładowanie konfiguracji z chmury...</span>
+            <span className="text-sm font-bold">
+              Ładowanie konfiguracji z chmury...
+            </span>
           </div>
         ) : (
           <>
             {/* Tab 1: Tracks */}
-            {tab === 'tracks' && (
+            {tab === "tracks" && (
               <div className="space-y-4">
                 <label className="flex cursor-pointer items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-[#E3BD78]/65 bg-[#1F4A3A]/55 p-5 text-center text-sm font-extrabold text-[#F4EAD6] hover:bg-[#1F4A3A] transition">
                   {uploading ? (
                     <>
-                      <Loader2 className="h-5 w-5 animate-spin text-[#E3BD78]" /> Wysyłanie MP3 do Supabase Storage...
+                      <Loader2 className="h-5 w-5 animate-spin text-[#E3BD78]" />{" "}
+                      Wysyłanie MP3 do Supabase Storage...
                     </>
                   ) : (
                     <>
-                      <Upload className="h-5 w-5 text-[#E3BD78]" /> Wybierz i wgraj pliki MP3 z telefonu lub komputera
+                      <Upload className="h-5 w-5 text-[#E3BD78]" /> Wybierz i
+                      wgraj pliki MP3 z telefonu lub komputera
                     </>
                   )}
                   <input
@@ -245,7 +319,9 @@ export const OrganizerEditor: React.FC = () => {
                         value={t.title}
                         onChange={(e) =>
                           setTracks((p) =>
-                            p.map((x, i) => (i === idx ? { ...x, title: e.target.value } : x))
+                            p.map((x, i) =>
+                              i === idx ? { ...x, title: e.target.value } : x,
+                            ),
                           )
                         }
                         placeholder="Tytuł"
@@ -256,7 +332,9 @@ export const OrganizerEditor: React.FC = () => {
                         value={t.artist}
                         onChange={(e) =>
                           setTracks((p) =>
-                            p.map((x, i) => (i === idx ? { ...x, artist: e.target.value } : x))
+                            p.map((x, i) =>
+                              i === idx ? { ...x, artist: e.target.value } : x,
+                            ),
                           )
                         }
                         placeholder="Wykonawca"
@@ -280,9 +358,14 @@ export const OrganizerEditor: React.FC = () => {
                           setTracks((p) =>
                             p.map((x, i) =>
                               i === idx
-                                ? { ...x, startMode: e.target.value as 'Od początku' | 'Od środka' }
-                                : x
-                            )
+                                ? {
+                                    ...x,
+                                    startMode: e.target.value as
+                                      | "Od początku"
+                                      | "Od środka",
+                                  }
+                                : x,
+                            ),
                           )
                         }
                         className="rounded-lg bg-[#1C0B0D] px-2.5 py-1.5 font-bold"
@@ -291,7 +374,7 @@ export const OrganizerEditor: React.FC = () => {
                         <option value="Od środka">Od środka</option>
                       </select>
 
-                      {t.startMode === 'Od środka' && (
+                      {t.startMode === "Od środka" && (
                         <label className="flex items-center gap-1.5">
                           Start (sek):
                           <input
@@ -302,8 +385,13 @@ export const OrganizerEditor: React.FC = () => {
                             onChange={(e) =>
                               setTracks((p) =>
                                 p.map((x, i) =>
-                                  i === idx ? { ...x, startSeconds: Number(e.target.value) } : x
-                                )
+                                  i === idx
+                                    ? {
+                                        ...x,
+                                        startSeconds: Number(e.target.value),
+                                      }
+                                    : x,
+                                ),
                               )
                             }
                             className="w-16 rounded-lg bg-[#1C0B0D] px-2 py-1 font-mono-num text-[#E3BD78]"
@@ -313,11 +401,19 @@ export const OrganizerEditor: React.FC = () => {
 
                       {t.audioUrl ? (
                         <div className="flex flex-wrap items-center gap-2">
-                          <span className="text-emerald-400">☁️ {t.fileName || 'MP3 w chmurze'}</span>
-                          <audio controls src={t.audioUrl} className="h-8 max-w-[220px]" />
+                          <span className="text-emerald-400">
+                            ☁️ {t.fileName || "MP3 w chmurze"}
+                          </span>
+                          <audio
+                            controls
+                            src={t.audioUrl}
+                            className="h-8 max-w-[220px]"
+                          />
                         </div>
                       ) : (
-                        <span className="text-[#F4EAD6]/50">Tryb Spotify / bez pliku</span>
+                        <span className="text-[#F4EAD6]/50">
+                          Tryb Spotify / bez pliku
+                        </span>
                       )}
                     </div>
                   </div>
@@ -329,10 +425,10 @@ export const OrganizerEditor: React.FC = () => {
                       ...p,
                       {
                         id: `m-${Date.now()}`,
-                        title: 'Nowa piosenka',
-                        artist: 'Wykonawca',
-                        hint: '',
-                        startMode: 'Od początku',
+                        title: "Nowa piosenka",
+                        artist: "Wykonawca",
+                        hint: "",
+                        startMode: "Od początku",
                         startSeconds: 0,
                       },
                     ])
@@ -345,138 +441,12 @@ export const OrganizerEditor: React.FC = () => {
             )}
 
             {/* Tab 2: Quiz Questions */}
-            {tab === 'quiz' && (
-              <div className="space-y-4">
-                {questions.map((q, idx) => (
-                  <div
-                    key={q.id}
-                    className="rounded-2xl border border-[#E3BD78]/35 bg-[#2A0F12]/90 p-4 space-y-3"
-                  >
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="font-mono-num text-xs font-extrabold text-[#E3BD78]">
-                        PYTANIE #{idx + 1}
-                      </span>
-                      <div className="flex items-center gap-2">
-                        <select
-                          value={q.category}
-                          onChange={(e) =>
-                            setQuestions((prev) =>
-                              prev.map((x, i) =>
-                                i === idx
-                                  ? { ...x, category: e.target.value as QuizQuestion['category'] }
-                                  : x
-                              )
-                            )
-                          }
-                          className="rounded-lg bg-[#1C0B0D] px-2.5 py-1 text-xs font-bold"
-                        >
-                          <option value="Młodzież">Młodzież</option>
-                          <option value="Wigilijka">Wigilijka</option>
-                          <option value="Trudne (dla starszych)">Trudne (dla starszych)</option>
-                        </select>
-                        <select
-                          value={q.timeSeconds}
-                          onChange={(e) =>
-                            setQuestions((prev) =>
-                              prev.map((x, i) =>
-                                i === idx ? { ...x, timeSeconds: Number(e.target.value) } : x
-                              )
-                            )
-                          }
-                          className="rounded-lg bg-[#1C0B0D] px-2.5 py-1 font-mono-num text-xs font-bold text-[#E3BD78]"
-                        >
-                          {[5, 7, 8, 10, 12, 15].map((s) => (
-                            <option key={s} value={s}>
-                              {s} sek
-                            </option>
-                          ))}
-                        </select>
-                        <button
-                          onClick={() => setQuestions((p) => p.filter((_, i) => i !== idx))}
-                          className="rounded-lg p-1.5 text-[#B8452F] hover:bg-[#1C0B0D] cursor-pointer"
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </button>
-                      </div>
-                    </div>
-
-                    <input
-                      type="text"
-                      value={q.question}
-                      onChange={(e) =>
-                        setQuestions((prev) =>
-                          prev.map((x, i) => (i === idx ? { ...x, question: e.target.value } : x))
-                        )
-                      }
-                      className="w-full rounded-xl bg-[#1C0B0D] px-3 py-2.5 text-sm font-bold"
-                    />
-
-                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                      {q.options.map((opt, oIdx) => (
-                        <div key={oIdx} className="flex items-center gap-2">
-                          <input
-                            type="radio"
-                            name={`ed-correct-${q.id}`}
-                            checked={q.correctIndex === oIdx}
-                            onChange={() =>
-                              setQuestions((prev) =>
-                                prev.map((x, i) =>
-                                  i === idx
-                                    ? { ...x, correctIndex: oIdx as 0 | 1 | 2 | 3 }
-                                    : x
-                                )
-                              )
-                            }
-                            className="accent-[#E3BD78]"
-                          />
-                          <input
-                            type="text"
-                            value={opt}
-                            onChange={(e) =>
-                              setQuestions((prev) =>
-                                prev.map((x, i) => {
-                                  if (i !== idx) return x;
-                                  const next = [...x.options] as [string, string, string, string];
-                                  next[oIdx] = e.target.value;
-                                  return { ...x, options: next };
-                                })
-                              )
-                            }
-                            className={`w-full rounded-xl border px-3 py-2 text-xs font-semibold ${
-                              q.correctIndex === oIdx
-                                ? 'border-[#E3BD78] bg-[#1F4A3A]/70'
-                                : 'border-[#F4EAD6]/15 bg-[#1C0B0D]'
-                            }`}
-                          />
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                ))}
-
-                <button
-                  onClick={() =>
-                    setQuestions((p) => [
-                      ...p,
-                      {
-                        id: `q-${Date.now()}`,
-                        category: 'Młodzież',
-                        question: 'Nowe pytanie...',
-                        options: ['Opcja A', 'Opcja B', 'Opcja C', 'Opcja D'],
-                        correctIndex: 0,
-                        timeSeconds: 8,
-                      },
-                    ])
-                  }
-                  className="flex items-center gap-2 rounded-xl border border-[#E3BD78]/50 bg-[#1F4A3A] px-4 py-2.5 text-sm font-bold hover:bg-[#E3BD78] hover:text-[#241012] cursor-pointer"
-                >
-                  <Plus className="h-4 w-4" /> Dodaj pytanie
-                </button>
-              </div>
+            {tab === "quiz" && (
+              <QuestionEditor questions={questions} onChange={setQuestions} />
             )}
 
             {/* Tab 3: Komunikaty & Settings */}
-            {tab === 'slides' && (
+            {tab === "slides" && (
               <div className="space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#E3BD78]/40 bg-[#2A0F12]/90 p-4">
                   <span className="text-sm font-bold">
@@ -489,8 +459,8 @@ export const OrganizerEditor: React.FC = () => {
                         onClick={() => setEarlyWinnerLimit(n)}
                         className={`rounded-xl px-3 py-1.5 font-mono-num text-xs font-extrabold cursor-pointer ${
                           earlyWinnerLimit === n
-                            ? 'bg-[#E3BD78] text-[#241012]'
-                            : 'border border-[#E3BD78]/30 bg-[#1C0B0D]'
+                            ? "bg-[#E3BD78] text-[#241012]"
+                            : "border border-[#E3BD78]/30 bg-[#1C0B0D]"
                         }`}
                       >
                         Top {n}
@@ -508,7 +478,7 @@ export const OrganizerEditor: React.FC = () => {
                     >
                       <div className="flex items-center justify-between">
                         <span className="font-mono-num text-xs font-extrabold text-[#E3BD78]">
-                          {s.orderNumber ? `#${s.orderNumber} • ` : ''}
+                          {s.orderNumber ? `#${s.orderNumber} • ` : ""}
                           {s.badge}
                         </span>
                         {s.durationSeconds !== undefined && (
@@ -570,16 +540,20 @@ export const OrganizerEditor: React.FC = () => {
         <div className="mx-auto flex max-w-4xl items-center justify-between gap-3">
           <span className="text-xs text-[#F4EAD6]/65">
             {updatedAt
-              ? `Ostatni zapis w chmurze: ${new Date(updatedAt).toLocaleString('pl-PL')}`
-              : 'Jeszcze niezapisane zmiany'}
+              ? `Ostatni zapis w chmurze: ${new Date(updatedAt).toLocaleString("pl-PL")}`
+              : "Jeszcze niezapisane zmiany"}
           </span>
           <button
             onClick={handleSaveAll}
             disabled={saving || uploading}
             className="flex items-center gap-2 rounded-2xl bg-[#E3BD78] px-6 py-3 text-sm font-extrabold text-[#241012] shadow-xl hover:bg-[#F4EAD6] disabled:opacity-60 cursor-pointer"
           >
-            {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Cloud className="h-4 w-4" />}
-            {saving ? 'Zapisywanie...' : 'Zapisz wszystko w chmurze'}
+            {saving ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <Cloud className="h-4 w-4" />
+            )}
+            {saving ? "Zapisywanie..." : "Zapisz wszystko w chmurze"}
           </button>
         </div>
       </div>

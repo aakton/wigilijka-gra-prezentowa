@@ -1,26 +1,26 @@
 export type SlideKind =
-  | 'intro'
-  | 'rules'
-  | 'qr_join'
-  | 'komunikat'
-  | 'bingo_rush'
-  | 'jaka_to_melodia'
-  | 'quiz_qr'
-  | 'rzucanie_kostka'
-  | 'finale';
+  | "intro"
+  | "rules"
+  | "qr_join"
+  | "komunikat"
+  | "bingo_rush"
+  | "jaka_to_melodia"
+  | "quiz_qr"
+  | "rzucanie_kostka"
+  | "finale";
 
 export type KomunikatArt =
-  | 'tweens'
-  | 'legendary'
-  | 'siblings'
-  | 'red_outfit'
-  | 'rps'
-  | 'latecomer'
-  | 'unlucky_letters'
-  | 'table_shift'
-  | 'share_extra'
-  | 'screen_time'
-  | 'staring_contest';
+  | "tweens"
+  | "legendary"
+  | "siblings"
+  | "red_outfit"
+  | "rps"
+  | "latecomer"
+  | "unlucky_letters"
+  | "table_shift"
+  | "share_extra"
+  | "screen_time"
+  | "staring_contest";
 
 export interface SlideItem {
   id: string;
@@ -32,7 +32,7 @@ export interface SlideItem {
   body: string;
   durationSeconds?: number;
   art?: KomunikatArt;
-  mood: 'bordo' | 'green' | 'horizon';
+  mood: "bordo" | "green" | "horizon";
   tip?: string;
 }
 
@@ -42,13 +42,41 @@ export interface SlideOverride {
   durationSeconds?: number;
 }
 
+export type QuestionKind =
+  | "geo"
+  | "order"
+  | "number"
+  | "color"
+  | "spot"
+  | "zoom";
+export type QuizAnswer =
+  | number
+  | string
+  | number[]
+  | { lat: number; lng: number }
+  | { x: number; y: number };
 export interface QuizQuestion {
+  kind?: QuestionKind;
+  imageUrl?: string;
+  imageLabel?: string;
+  imageCredit?: string;
+  imageSource?: string;
+  answerLabel?: string;
+  target?: QuizAnswer;
+  min?: number;
+  max?: number;
+  step?: number;
+  unit?: string;
+  items?: string[];
+  acceptedAnswers?: string[];
+  tolerance?: number;
+  sourceUrl?: string;
   id: string;
   question: string;
   options: [string, string, string, string];
   correctIndex: 0 | 1 | 2 | 3;
   timeSeconds: number;
-  category: 'Młodzież' | 'Wigilijka' | 'Trudne (dla starszych)';
+  category: "Młodzież" | "Wigilijka" | "Trudne (dla starszych)";
 }
 
 export interface MelodyTrack {
@@ -56,7 +84,7 @@ export interface MelodyTrack {
   title: string;
   artist: string;
   hint: string;
-  startMode: 'Od początku' | 'Od środka';
+  startMode: "Od początku" | "Od środka";
   startSeconds: number;
   audioUrl?: string; // Public Supabase Storage URL or local ObjectURL
   storagePath?: string; // Path inside wigilijka-media bucket
@@ -82,26 +110,31 @@ export interface Player {
   streak: number;
   lastCorrect?: boolean;
   lastPoints?: number;
-  answers: Record<number, { option: number; points: number; correct: boolean; answeredAt: number }>;
+  answers: Record<
+    number,
+    {
+      option: number;
+      value?: QuizAnswer;
+      points: number;
+      correct: boolean;
+      answeredAt: number;
+    }
+  >;
 }
 
-export type QuizPhase =
-  | 'lobby'
-  | 'question'
-  | 'reveal'
-  | 'podium';
+export type QuizPhase = "lobby" | "question" | "reveal" | "podium";
 
 export interface HostSyncPayload {
   roomCode: string;
   phase: QuizPhase;
   questionIndex: number;
   totalQuestions: number;
-  question?: {
-    question: string;
-    options: [string, string, string, string];
-    timeSeconds: number;
-    category: string;
-  };
+  roundId?: number;
+  question?: Omit<
+    QuizQuestion,
+    "target" | "correctIndex" | "acceptedAnswers" | "answerLabel" | "sourceUrl"
+  >;
+  answerLabel?: string;
   correctIndex?: number;
   questionStartedAt?: number;
   earlyWinnerLimit: number;

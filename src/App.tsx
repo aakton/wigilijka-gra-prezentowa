@@ -1,5 +1,12 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AnimatePresence, motion } from 'framer-motion';
+import { publicQuestion, scoreAnswer, wireAnswer } from "./lib/quiz";
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { AnimatePresence, motion } from "framer-motion";
 import {
   ChevronLeft,
   ChevronRight,
@@ -11,21 +18,22 @@ import {
   Volume2,
   VolumeX,
   X,
-} from 'lucide-react';
-import { RealtimeChannel } from '@supabase/supabase-js';
+} from "lucide-react";
+import { RealtimeChannel } from "@supabase/supabase-js";
 import {
   DEFAULT_MELODY_TRACKS,
   DEFAULT_QUIZ_QUESTIONS,
   SLIDES,
-} from './data/gameData';
-import { createRoomChannel } from './lib/supabase';
+} from "./data/gameData";
+import { createRoomChannel } from "./lib/supabase";
 import {
   fetchCloudConfig,
   saveCloudConfig,
   subscribeCloudUpdates,
-} from './lib/cloud';
-import { sound } from './lib/sound';
+} from "./lib/cloud";
+import { sound } from "./lib/sound";
 import {
+  QuizAnswer,
   HostSyncPayload,
   MelodyTrack,
   Player,
@@ -33,27 +41,31 @@ import {
   QuizQuestion,
   SlideItem,
   SlideOverride,
-} from './types';
-import { LedBackground } from './components/LedBackground';
-import { IntroSlide, QrJoinSlide, RulesSlide } from './components/slides/IntroSlides';
-import { KomunikatSlide } from './components/slides/KomunikatSlide';
-import { BingoRushSlide } from './components/slides/BingoRushSlide';
-import { MelodySlide } from './components/slides/MelodySlide';
-import { QuizSlide } from './components/slides/QuizSlide';
-import { DiceSlide } from './components/slides/DiceSlide';
-import { FinaleSlide } from './components/slides/FinaleSlide';
-import { MobilePlayer } from './components/MobilePlayer';
-import { OrganizerEditor } from './components/OrganizerEditor';
-import { BingoPrintModal } from './components/BingoPrintModal';
+} from "./types";
+import { LedBackground } from "./components/LedBackground";
+import {
+  IntroSlide,
+  QrJoinSlide,
+  RulesSlide,
+} from "./components/slides/IntroSlides";
+import { KomunikatSlide } from "./components/slides/KomunikatSlide";
+import { BingoRushSlide } from "./components/slides/BingoRushSlide";
+import { MelodySlide } from "./components/slides/MelodySlide";
+import { QuizSlide } from "./components/slides/QuizSlide";
+import { DiceSlide } from "./components/slides/DiceSlide";
+import { FinaleSlide } from "./components/slides/FinaleSlide";
+import { MobilePlayer } from "./components/MobilePlayer";
+import { OrganizerEditor } from "./components/OrganizerEditor";
+import { BingoPrintModal } from "./components/BingoPrintModal";
 import {
   QuizEditorModal,
   SlideGridModal,
   TrackManagerModal,
-} from './components/PresenterTools';
+} from "./components/PresenterTools";
 
 function generateRoomCode(): string {
-  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-  let res = '';
+  const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  let res = "";
   for (let i = 0; i < 4; i++) {
     res += chars[Math.floor(Math.random() * chars.length)];
   }
@@ -62,8 +74,8 @@ function generateRoomCode(): string {
 
 export function App() {
   const params = useMemo(() => new URLSearchParams(window.location.search), []);
-  const roomQuery = params.get('room')?.trim().toUpperCase() || null;
-  const isEditor = params.get('editor') === '1';
+  const roomQuery = params.get("room")?.trim().toUpperCase() || null;
+  const isEditor = params.get("editor") === "1";
 
   if (roomQuery) {
     return <MobilePlayer roomCode={roomQuery} />;
@@ -92,7 +104,7 @@ const HostPresentation: React.FC = () => {
 
   // Room & Realtime state
   const [roomCode, setRoomCode] = useState<string>(() => {
-    return localStorage.getItem('wigilijka-room-code') || generateRoomCode();
+    return localStorage.getItem("wigilijka-room-code") || generateRoomCode();
   });
   const [earlyWinnerLimit, setEarlyWinnerLimit] = useState<number>(5);
   const [connected, setConnected] = useState(false);
@@ -100,7 +112,7 @@ const HostPresentation: React.FC = () => {
 
   // Cloud-synced configurable content
   const [questions, setQuestions] = useState<QuizQuestion[]>(() => {
-    const saved = localStorage.getItem('wigilijka-quiz-questions');
+    const saved = localStorage.getItem("wigilijka-quiz-questions");
     if (saved) {
       try {
         const parsed = JSON.parse(saved);
@@ -113,14 +125,17 @@ const HostPresentation: React.FC = () => {
   });
 
   const [tracks, setTracks] = useState<MelodyTrack[]>(DEFAULT_MELODY_TRACKS);
-  const [slideOverrides, setSlideOverrides] = useState<Record<string, SlideOverride>>({});
+  const [slideOverrides, setSlideOverrides] = useState<
+    Record<string, SlideOverride>
+  >({});
   const [cloudUpdatedAt, setCloudUpdatedAt] = useState<string | undefined>();
   const [cloudToast, setCloudToast] = useState(false);
 
   // Quiz runtime state
-  const [quizPhase, setQuizPhase] = useState<QuizPhase>('lobby');
+  const [quizPhase, setQuizPhase] = useState<QuizPhase>("lobby");
   const [questionIndex, setQuestionIndex] = useState(0);
   const [questionStartedAt, setQuestionStartedAt] = useState(0);
+  const [roundId, setRoundId] = useState(Date.now());
 
   const channelRef = useRef<RealtimeChannel | null>(null);
 
@@ -140,16 +155,23 @@ const HostPresentation: React.FC = () => {
   const currentSlide = effectiveSlides[slideIndex];
 
   useEffect(() => {
-    localStorage.setItem('wigilijka-room-code', roomCode);
+    localStorage.setItem("wigilijka-room-code", roomCode);
   }, [roomCode]);
 
   const loadCloud = useCallback(async (showToastOnUpdate = false) => {
     try {
       const cfg = await fetchCloudConfig();
       if (!cfg) return;
-      if (cfg.questions && cfg.questions.length > 0) {
+      if (
+        cfg.questions &&
+        cfg.questions.length > 0 &&
+        stateRef.current.quizPhase === "lobby"
+      ) {
         setQuestions(cfg.questions);
-        localStorage.setItem('wigilijka-quiz-questions', JSON.stringify(cfg.questions));
+        localStorage.setItem(
+          "wigilijka-quiz-questions",
+          JSON.stringify(cfg.questions),
+        );
       }
       if (cfg.tracks && cfg.tracks.length > 0) {
         setTracks(cfg.tracks);
@@ -188,6 +210,7 @@ const HostPresentation: React.FC = () => {
 
   // Keep refs for realtime callbacks
   const stateRef = useRef({
+    roundId,
     players,
     quizPhase,
     questionIndex,
@@ -197,6 +220,7 @@ const HostPresentation: React.FC = () => {
     roomCode,
   });
   stateRef.current = {
+    roundId,
     players,
     quizPhase,
     questionIndex,
@@ -208,13 +232,15 @@ const HostPresentation: React.FC = () => {
 
   const buildSyncPayload = useCallback((): HostSyncPayload => {
     const s = stateRef.current;
-    const sorted = [...s.players].sort((a, b) => b.score - a.score || a.joinOrder - b.joinOrder);
+    const sorted = [...s.players].sort(
+      (a, b) => b.score - a.score || a.joinOrder - b.joinOrder,
+    );
     const rankMap: Record<string, number> = {};
     sorted.forEach((p, i) => {
       rankMap[p.id] = i + 1;
     });
 
-    const playerResults: HostSyncPayload['playerResults'] = {};
+    const playerResults: HostSyncPayload["playerResults"] = {};
     for (const p of s.players) {
       playerResults[p.id] = {
         joinOrder: p.joinOrder,
@@ -232,15 +258,10 @@ const HostPresentation: React.FC = () => {
       phase: s.quizPhase,
       questionIndex: s.questionIndex,
       totalQuestions: s.questions.length,
-      question: q
-        ? {
-            question: q.question,
-            options: q.options,
-            timeSeconds: q.timeSeconds,
-            category: q.category,
-          }
-        : undefined,
-      correctIndex: s.quizPhase === 'reveal' && q ? q.correctIndex : undefined,
+      roundId: s.roundId,
+      question: q ? publicQuestion(q) : undefined,
+      answerLabel: s.quizPhase === "reveal" ? q?.answerLabel : undefined,
+      correctIndex: s.quizPhase === "reveal" && q ? q.correctIndex : undefined,
       questionStartedAt: s.questionStartedAt,
       earlyWinnerLimit: s.earlyWinnerLimit,
       totalPlayers: s.players.length,
@@ -259,8 +280,8 @@ const HostPresentation: React.FC = () => {
   const broadcastSync = useCallback(() => {
     if (!channelRef.current) return;
     channelRef.current.send({
-      type: 'broadcast',
-      event: 'host:sync',
+      type: "broadcast",
+      event: "host:sync",
       payload: buildSyncPayload(),
     });
   }, [buildSyncPayload]);
@@ -270,15 +291,22 @@ const HostPresentation: React.FC = () => {
     const ch = createRoomChannel(roomCode);
     channelRef.current = ch;
 
-    ch.on('broadcast', { event: 'player:join' }, ({ payload }) => {
-      const incoming = payload as { id: string; name: string; avatar: string; joinedAt: number };
+    ch.on("broadcast", { event: "player:join" }, ({ payload }) => {
+      const incoming = payload as {
+        id: string;
+        name: string;
+        avatar: string;
+        joinedAt: number;
+      };
       if (!incoming?.id || !incoming?.name) return;
 
       setPlayers((prev) => {
         const exists = prev.find((p) => p.id === incoming.id);
         if (exists) {
           return prev.map((p) =>
-            p.id === incoming.id ? { ...p, name: incoming.name, avatar: incoming.avatar } : p
+            p.id === incoming.id
+              ? { ...p, name: incoming.name, avatar: incoming.avatar }
+              : p,
           );
         }
         const order = prev.length + 1;
@@ -301,27 +329,34 @@ const HostPresentation: React.FC = () => {
       });
     });
 
-    ch.on('broadcast', { event: 'player:answer' }, ({ payload }) => {
+    ch.on("broadcast", { event: "player:answer" }, ({ payload }) => {
       const ans = payload as {
         playerId: string;
         questionIndex: number;
         answerIndex: number;
+        value?: QuizAnswer;
+        roundId?: number;
         answeredAt: number;
       };
       const s = stateRef.current;
-      if (s.quizPhase !== 'question' || ans.questionIndex !== s.questionIndex) return;
+      if (
+        s.quizPhase !== "question" ||
+        ans.questionIndex !== s.questionIndex ||
+        ans.roundId !== s.roundId
+      )
+        return;
       const q = s.questions[s.questionIndex];
-      if (!q) return;
+      if (!q || Date.now() > s.questionStartedAt + q.timeSeconds * 1000) return;
+      const value = wireAnswer(q, ans.value ?? ans.answerIndex);
+      const points = scoreAnswer(q, value);
+      if (points === null) return;
 
       setPlayers((prev) =>
         prev.map((p) => {
           if (p.id !== ans.playerId) return p;
           if (p.answers[ans.questionIndex] !== undefined) return p;
 
-          const correct = ans.answerIndex === q.correctIndex;
-          const elapsedSec = Math.max(0, (Date.now() - s.questionStartedAt) / 1000);
-          const ratio = Math.max(0, 1 - elapsedSec / q.timeSeconds);
-          const points = correct ? Math.round(500 + 500 * ratio) : 0;
+          const correct = points >= 800;
 
           return {
             ...p,
@@ -333,18 +368,19 @@ const HostPresentation: React.FC = () => {
               ...p.answers,
               [ans.questionIndex]: {
                 option: ans.answerIndex,
+                value,
                 points,
                 correct,
                 answeredAt: ans.answeredAt,
               },
             },
           };
-        })
+        }),
       );
     });
 
     ch.subscribe((status) => {
-      setConnected(status === 'SUBSCRIBED');
+      setConnected(status === "SUBSCRIBED");
     });
 
     return () => {
@@ -356,7 +392,15 @@ const HostPresentation: React.FC = () => {
   useEffect(() => {
     if (!connected) return;
     broadcastSync();
-  }, [connected, players, quizPhase, questionIndex, questionStartedAt, earlyWinnerLimit, broadcastSync]);
+  }, [
+    connected,
+    players,
+    quizPhase,
+    questionIndex,
+    questionStartedAt,
+    earlyWinnerLimit,
+    broadcastSync,
+  ]);
 
   useEffect(() => {
     if (!connected) return;
@@ -366,17 +410,25 @@ const HostPresentation: React.FC = () => {
 
   // Quiz phase handlers
   const handleStartQuiz = useCallback(() => {
+    setRoundId(Date.now());
     setQuestionIndex(0);
-    setQuizPhase('question');
+    setQuizPhase("question");
     setQuestionStartedAt(Date.now());
     sound.playTimerStart();
   }, []);
 
   const handleShowReveal = useCallback(() => {
+    setPlayers((prev) =>
+      prev.map((p) =>
+        p.answers[stateRef.current.questionIndex]
+          ? p
+          : { ...p, lastCorrect: false, lastPoints: 0 },
+      ),
+    );
     setQuizPhase((prev) => {
-      if (prev === 'question') {
+      if (prev === "question") {
         sound.playTimerEnd();
-        return 'reveal';
+        return "reveal";
       }
       return prev;
     });
@@ -385,11 +437,11 @@ const HostPresentation: React.FC = () => {
   const handleNextQuestion = useCallback(() => {
     if (questionIndex < questions.length - 1) {
       setQuestionIndex((i) => i + 1);
-      setQuizPhase('question');
+      setQuizPhase("question");
       setQuestionStartedAt(Date.now());
       sound.playTimerStart();
     } else {
-      setQuizPhase('podium');
+      setQuizPhase("podium");
     }
   }, [questionIndex, questions.length]);
 
@@ -402,11 +454,13 @@ const HostPresentation: React.FC = () => {
         lastCorrect: undefined,
         lastPoints: undefined,
         answers: {},
-      }))
+      })),
     );
+    setRoundId(Date.now());
     setQuestionIndex(0);
-    setQuizPhase('lobby');
-  }, []);
+    setQuizPhase("lobby");
+    setTimeout(() => loadCloud(false), 0);
+  }, [loadCloud]);
 
   // Navigation (Presenter Clicker & Buttons)
   const goToSlide = useCallback(
@@ -416,7 +470,7 @@ const HostPresentation: React.FC = () => {
       setSubStep(0);
       sound.playSlideWhoosh();
     },
-    [effectiveSlides.length]
+    [effectiveSlides.length],
   );
 
   const handleNext = useCallback(() => {
@@ -426,9 +480,9 @@ const HostPresentation: React.FC = () => {
     }
 
     if (
-      (currentSlide.kind === 'bingo_rush' ||
-        currentSlide.kind === 'jaka_to_melodia' ||
-        currentSlide.kind === 'rzucanie_kostka') &&
+      (currentSlide.kind === "bingo_rush" ||
+        currentSlide.kind === "jaka_to_melodia" ||
+        currentSlide.kind === "rzucanie_kostka") &&
       subStep === 0
     ) {
       setSubStep(1);
@@ -436,16 +490,16 @@ const HostPresentation: React.FC = () => {
       return;
     }
 
-    if (currentSlide.kind === 'quiz_qr') {
-      if (quizPhase === 'lobby') {
+    if (currentSlide.kind === "quiz_qr") {
+      if (quizPhase === "lobby") {
         handleStartQuiz();
         return;
       }
-      if (quizPhase === 'question') {
+      if (quizPhase === "question") {
         handleShowReveal();
         return;
       }
-      if (quizPhase === 'reveal') {
+      if (quizPhase === "reveal") {
         handleNextQuestion();
         return;
       }
@@ -503,7 +557,8 @@ const HostPresentation: React.FC = () => {
 
   // Global keyboard listener for Presenter Clicker
   useEffect(() => {
-    const anyModalOpen = showGrid || showPrintBingo || showQuizEditor || showTrackManager;
+    const anyModalOpen =
+      showGrid || showPrintBingo || showQuizEditor || showTrackManager;
 
     const onKeyDown = (e: KeyboardEvent) => {
       if (
@@ -514,7 +569,7 @@ const HostPresentation: React.FC = () => {
         return;
       }
 
-      if (e.key === 'Escape') {
+      if (e.key === "Escape") {
         setShowGrid(false);
         setShowPrintBingo(false);
         setShowQuizEditor(false);
@@ -526,40 +581,40 @@ const HostPresentation: React.FC = () => {
       if (anyModalOpen) return;
 
       if (
-        e.key === 'ArrowRight' ||
-        e.key === 'PageDown' ||
-        e.key === ' ' ||
-        e.key === 'Enter'
+        e.key === "ArrowRight" ||
+        e.key === "PageDown" ||
+        e.key === " " ||
+        e.key === "Enter"
       ) {
         e.preventDefault();
         handleNext();
       } else if (
-        e.key === 'ArrowLeft' ||
-        e.key === 'PageUp' ||
-        e.key === 'Backspace'
+        e.key === "ArrowLeft" ||
+        e.key === "PageUp" ||
+        e.key === "Backspace"
       ) {
         e.preventDefault();
         handlePrev();
-      } else if (e.key.toLowerCase() === 'b' || e.key === '.') {
+      } else if (e.key.toLowerCase() === "b" || e.key === ".") {
         e.preventDefault();
         setBlackout((b) => !b);
-      } else if (e.key.toLowerCase() === 'f') {
+      } else if (e.key.toLowerCase() === "f") {
         e.preventDefault();
         toggleFullscreen();
-      } else if (e.key.toLowerCase() === 'm') {
+      } else if (e.key.toLowerCase() === "m") {
         e.preventDefault();
         toggleMute();
-      } else if (e.key.toLowerCase() === 'g') {
+      } else if (e.key.toLowerCase() === "g") {
         e.preventDefault();
         setShowGrid((g) => !g);
-      } else if (e.key.toLowerCase() === 's') {
+      } else if (e.key.toLowerCase() === "s") {
         e.preventDefault();
         if (slideIndex < effectiveSlides.length - 1) goToSlide(slideIndex + 1);
       }
     };
 
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
   }, [
     showGrid,
     showPrintBingo,
@@ -595,12 +650,12 @@ const HostPresentation: React.FC = () => {
             initial={{ opacity: 0, x: 45 }}
             animate={{ opacity: 1, x: 0 }}
             exit={{ opacity: 0, x: -45 }}
-            transition={{ duration: 0.35, ease: 'easeOut' }}
+            transition={{ duration: 0.35, ease: "easeOut" }}
             className="h-full w-full"
           >
-            {activeSlide.kind === 'intro' && <IntroSlide />}
-            {activeSlide.kind === 'rules' && <RulesSlide />}
-            {activeSlide.kind === 'qr_join' && (
+            {activeSlide.kind === "intro" && <IntroSlide />}
+            {activeSlide.kind === "rules" && <RulesSlide />}
+            {activeSlide.kind === "qr_join" && (
               <QrJoinSlide
                 joinUrl={joinUrl}
                 roomCode={roomCode}
@@ -609,15 +664,17 @@ const HostPresentation: React.FC = () => {
                 connected={connected}
               />
             )}
-            {activeSlide.kind === 'komunikat' && <KomunikatSlide slide={activeSlide} />}
-            {activeSlide.kind === 'bingo_rush' && (
+            {activeSlide.kind === "komunikat" && (
+              <KomunikatSlide slide={activeSlide} />
+            )}
+            {activeSlide.kind === "bingo_rush" && (
               <BingoRushSlide
                 subStep={subStep}
                 onNextStep={() => setSubStep(1)}
                 onOpenPrintBingo={() => setShowPrintBingo(true)}
               />
             )}
-            {activeSlide.kind === 'jaka_to_melodia' && (
+            {activeSlide.kind === "jaka_to_melodia" && (
               <MelodySlide
                 subStep={subStep}
                 tracks={tracks}
@@ -625,7 +682,7 @@ const HostPresentation: React.FC = () => {
                 onOpenTrackManager={() => setShowTrackManager(true)}
               />
             )}
-            {activeSlide.kind === 'quiz_qr' && (
+            {activeSlide.kind === "quiz_qr" && (
               <QuizSlide
                 questions={questions}
                 players={players}
@@ -642,10 +699,10 @@ const HostPresentation: React.FC = () => {
                 onAdvanceSlide={() => goToSlide(slideIndex + 1)}
               />
             )}
-            {activeSlide.kind === 'rzucanie_kostka' && (
+            {activeSlide.kind === "rzucanie_kostka" && (
               <DiceSlide subStep={subStep} onNextStep={() => setSubStep(1)} />
             )}
-            {activeSlide.kind === 'finale' && <FinaleSlide />}
+            {activeSlide.kind === "finale" && <FinaleSlide />}
           </motion.div>
         </AnimatePresence>
 
@@ -666,7 +723,9 @@ const HostPresentation: React.FC = () => {
           <span className="font-mono-num font-bold text-[#E3BD78]">
             {slideIndex + 1} / {effectiveSlides.length}
           </span>
-          <span className="hidden sm:inline font-semibold">{currentSlide.title}</span>
+          <span className="hidden sm:inline font-semibold">
+            {currentSlide.title}
+          </span>
         </div>
 
         <div className="flex items-center gap-1.5">
@@ -704,14 +763,22 @@ const HostPresentation: React.FC = () => {
             title="Dźwięki (M)"
             className="rounded-lg border border-[#E3BD78]/25 bg-[#1C0B0D]/70 p-2 hover:bg-[#4A1D1F] hover:text-[#F4EAD6] cursor-pointer"
           >
-            {muted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4 text-[#E3BD78]" />}
+            {muted ? (
+              <VolumeX className="h-4 w-4" />
+            ) : (
+              <Volume2 className="h-4 w-4 text-[#E3BD78]" />
+            )}
           </button>
           <button
             onClick={toggleFullscreen}
             title="Pełny ekran (F)"
             className="rounded-lg border border-[#E3BD78]/25 bg-[#1C0B0D]/70 p-2 hover:bg-[#4A1D1F] hover:text-[#F4EAD6] cursor-pointer"
           >
-            {isFullscreen ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4 text-[#E3BD78]" />}
+            {isFullscreen ? (
+              <Minimize2 className="h-4 w-4" />
+            ) : (
+              <Maximize2 className="h-4 w-4 text-[#E3BD78]" />
+            )}
           </button>
         </div>
       </footer>
@@ -734,7 +801,7 @@ const HostPresentation: React.FC = () => {
           onRegenerateRoom={() => {
             setRoomCode(generateRoomCode());
             setPlayers([]);
-            setQuizPhase('lobby');
+            setQuizPhase("lobby");
           }}
           onSyncFromCloud={() => loadCloud(true)}
           onOpenQuizEditor={() => setShowQuizEditor(true)}
@@ -743,14 +810,19 @@ const HostPresentation: React.FC = () => {
         />
       )}
 
-      {showPrintBingo && <BingoPrintModal onClose={() => setShowPrintBingo(false)} />}
+      {showPrintBingo && (
+        <BingoPrintModal onClose={() => setShowPrintBingo(false)} />
+      )}
 
       {showQuizEditor && (
         <QuizEditorModal
           questions={questions}
           onSave={(nextQ) => {
             setQuestions(nextQ);
-            localStorage.setItem('wigilijka-quiz-questions', JSON.stringify(nextQ));
+            localStorage.setItem(
+              "wigilijka-quiz-questions",
+              JSON.stringify(nextQ),
+            );
           }}
           onClose={() => setShowQuizEditor(false)}
         />

@@ -1,5 +1,5 @@
-import { SUPABASE_PUBLISHABLE_KEY, SUPABASE_URL, supabase } from './supabase';
-import { CloudConfig } from '../types';
+import { SUPABASE_PUBLISHABLE_KEY, SUPABASE_URL, supabase } from "./supabase";
+import { CloudConfig } from "../types";
 
 export const CLOUD_FN_URL = `${SUPABASE_URL}/functions/v1/wigilijka-cloud`;
 
@@ -10,9 +10,9 @@ const headers = {
 
 export async function fetchCloudConfig(): Promise<CloudConfig | null> {
   const res = await fetch(CLOUD_FN_URL, {
-    method: 'GET',
+    method: "GET",
     headers,
-    cache: 'no-store',
+    cache: "no-store",
   });
   if (!res.ok) {
     throw new Error(`Nie udało się pobrać konfiguracji (${res.status})`);
@@ -21,36 +21,52 @@ export async function fetchCloudConfig(): Promise<CloudConfig | null> {
   return data?.config ?? null;
 }
 
-export async function saveCloudConfig(nextPartial: CloudConfig): Promise<CloudConfig> {
+export async function saveCloudConfig(
+  nextPartial: CloudConfig,
+  baseline?: CloudConfig | null,
+): Promise<CloudConfig> {
   // Fetch latest first to avoid clobbering fields we didn't edit
-  let current: CloudConfig = {};
-  try {
-    current = (await fetchCloudConfig()) || {};
-  } catch {
-    current = {};
+  const current: CloudConfig = (await fetchCloudConfig()) || {};
+  if (baseline !== undefined) {
+    for (const key of Object.keys(nextPartial) as (keyof CloudConfig)[]) {
+      if (
+        JSON.stringify(current[key] ?? null) !==
+        JSON.stringify(baseline?.[key] ?? null)
+      ) {
+        throw new Error(
+          "Ktoś zmienił te dane w chmurze. Odśwież panel przed zapisem, aby nie nadpisać jego pracy.",
+        );
+      }
+    }
   }
 
   const merged: CloudConfig = {
-    questions: nextPartial.questions !== undefined ? nextPartial.questions : current.questions ?? null,
-    tracks: nextPartial.tracks !== undefined ? nextPartial.tracks : current.tracks ?? null,
+    questions:
+      nextPartial.questions !== undefined
+        ? nextPartial.questions
+        : (current.questions ?? null),
+    tracks:
+      nextPartial.tracks !== undefined
+        ? nextPartial.tracks
+        : (current.tracks ?? null),
     slideOverrides:
       nextPartial.slideOverrides !== undefined
         ? nextPartial.slideOverrides
-        : current.slideOverrides ?? null,
+        : (current.slideOverrides ?? null),
     earlyWinnerLimit:
       nextPartial.earlyWinnerLimit !== undefined
         ? nextPartial.earlyWinnerLimit
-        : current.earlyWinnerLimit ?? 5,
+        : (current.earlyWinnerLimit ?? 5),
   };
 
   const res = await fetch(CLOUD_FN_URL, {
-    method: 'POST',
+    method: "POST",
     headers: {
       ...headers,
-      'Content-Type': 'application/json',
+      "Content-Type": "application/json",
     },
     body: JSON.stringify({
-      action: 'save-config',
+      action: "save-config",
       ...merged,
     }),
   });
@@ -71,10 +87,10 @@ export async function uploadAudioFile(file: File): Promise<{
   fileName: string;
 }> {
   const form = new FormData();
-  form.append('file', file);
+  form.append("file", file);
 
   const res = await fetch(CLOUD_FN_URL, {
-    method: 'POST',
+    method: "POST",
     headers,
     body: form,
   });
@@ -90,26 +106,26 @@ export async function uploadAudioFile(file: File): Promise<{
 export async function deleteAudioFile(path: string): Promise<void> {
   if (!path) return;
   await fetch(CLOUD_FN_URL, {
-    method: 'POST',
+    method: "POST",
     headers: {
       ...headers,
-      'Content-Type': 'application/json',
+      "Content-Type": "application/json",
     },
     body: JSON.stringify({
-      action: 'delete-file',
+      action: "delete-file",
       path,
     }),
   }).catch(() => {});
 }
 
 export async function broadcastCloudUpdated(): Promise<void> {
-  const ch = supabase.channel('wigilijka-cloud-sync');
+  const ch = supabase.channel("wigilijka-cloud-sync");
   await new Promise<void>((resolve) => {
     ch.subscribe((status) => {
-      if (status === 'SUBSCRIBED') {
+      if (status === "SUBSCRIBED") {
         ch.send({
-          type: 'broadcast',
-          event: 'cloud:updated',
+          type: "broadcast",
+          event: "cloud:updated",
           payload: { at: Date.now() },
         }).finally(() => {
           ch.unsubscribe();
@@ -122,8 +138,8 @@ export async function broadcastCloudUpdated(): Promise<void> {
 }
 
 export function subscribeCloudUpdates(onUpdate: () => void): () => void {
-  const ch = supabase.channel('wigilijka-cloud-sync');
-  ch.on('broadcast', { event: 'cloud:updated' }, () => {
+  const ch = supabase.channel("wigilijka-cloud-sync");
+  ch.on("broadcast", { event: "cloud:updated" }, () => {
     onUpdate();
   });
   ch.subscribe();

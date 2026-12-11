@@ -1,22 +1,17 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { motion } from 'framer-motion';
-import { Check, Crown, Sparkles, Trophy, Wifi, WifiOff } from 'lucide-react';
-import { RealtimeChannel } from '@supabase/supabase-js';
-import { PLAYER_AVATARS } from '../data/gameData';
-import { createRoomChannel } from '../lib/supabase';
-import { HostSyncPayload } from '../types';
-import { StarGlyph } from './CustomArt';
+import { AnswerControl } from "./InteractiveQuestion";
+import { QuizAnswer } from "../types";
+import React, { useEffect, useRef, useState } from "react";
+import { motion } from "framer-motion";
+import { Check, Crown, Sparkles, Trophy, Wifi, WifiOff } from "lucide-react";
+import { RealtimeChannel } from "@supabase/supabase-js";
+import { PLAYER_AVATARS } from "../data/gameData";
+import { createRoomChannel } from "../lib/supabase";
+import { HostSyncPayload } from "../types";
+import { StarGlyph } from "./CustomArt";
 
 interface MobilePlayerProps {
   roomCode: string;
 }
-
-const OPT_STYLES = [
-  { letter: 'A', bg: 'bg-[#B8452F]' },
-  { letter: 'B', bg: 'bg-[#1F4A3A]' },
-  { letter: 'C', bg: 'bg-[#B07A32]' },
-  { letter: 'D', bg: 'bg-[#4A1D1F]' },
-];
 
 export const MobilePlayer: React.FC<MobilePlayerProps> = ({ roomCode }) => {
   const storageKey = `wigilijka-player-${roomCode}`;
@@ -36,12 +31,12 @@ export const MobilePlayer: React.FC<MobilePlayerProps> = ({ roomCode }) => {
     const saved = localStorage.getItem(storageKey);
     if (saved) {
       try {
-        return JSON.parse(saved).name || '';
+        return JSON.parse(saved).name || "";
       } catch {
-        return '';
+        return "";
       }
     }
-    return '';
+    return "";
   });
 
   const [avatar, setAvatar] = useState<string>(() => {
@@ -63,7 +58,9 @@ export const MobilePlayer: React.FC<MobilePlayerProps> = ({ roomCode }) => {
 
   const [connected, setConnected] = useState(false);
   const [syncState, setSyncState] = useState<HostSyncPayload | null>(null);
-  const [selectedAnswers, setSelectedAnswers] = useState<Record<number, number>>({});
+  const [selectedAnswers, setSelectedAnswers] = useState<
+    Record<number, QuizAnswer>
+  >({});
   const [timeLeft, setTimeLeft] = useState<number>(0);
 
   const channelRef = useRef<RealtimeChannel | null>(null);
@@ -72,18 +69,23 @@ export const MobilePlayer: React.FC<MobilePlayerProps> = ({ roomCode }) => {
     const ch = createRoomChannel(roomCode);
     channelRef.current = ch;
 
-    ch.on('broadcast', { event: 'host:sync' }, ({ payload }) => {
+    ch.on("broadcast", { event: "host:sync" }, ({ payload }) => {
       setSyncState(payload as HostSyncPayload);
     });
 
     ch.subscribe((status) => {
-      if (status === 'SUBSCRIBED') {
+      if (status === "SUBSCRIBED") {
         setConnected(true);
         if (joined && name.trim()) {
           ch.send({
-            type: 'broadcast',
-            event: 'player:join',
-            payload: { id: playerId, name: name.trim(), avatar, joinedAt: Date.now() },
+            type: "broadcast",
+            event: "player:join",
+            payload: {
+              id: playerId,
+              name: name.trim(),
+              avatar,
+              joinedAt: Date.now(),
+            },
           });
         }
       } else {
@@ -104,9 +106,14 @@ export const MobilePlayer: React.FC<MobilePlayerProps> = ({ roomCode }) => {
 
     const id = window.setInterval(() => {
       channelRef.current?.send({
-        type: 'broadcast',
-        event: 'player:join',
-        payload: { id: playerId, name: name.trim(), avatar, joinedAt: Date.now() },
+        type: "broadcast",
+        event: "player:join",
+        payload: {
+          id: playerId,
+          name: name.trim(),
+          avatar,
+          joinedAt: Date.now(),
+        },
       });
     }, 2500);
 
@@ -115,7 +122,12 @@ export const MobilePlayer: React.FC<MobilePlayerProps> = ({ roomCode }) => {
 
   // Local countdown during question
   useEffect(() => {
-    if (syncState?.phase !== 'question' || !syncState.question || !syncState.questionStartedAt) return;
+    if (
+      syncState?.phase !== "question" ||
+      !syncState.question ||
+      !syncState.questionStartedAt
+    )
+      return;
     const total = syncState.question.timeSeconds;
     const started = syncState.questionStartedAt;
 
@@ -126,38 +138,60 @@ export const MobilePlayer: React.FC<MobilePlayerProps> = ({ roomCode }) => {
     tick();
     const id = window.setInterval(tick, 250);
     return () => clearInterval(id);
-  }, [syncState?.phase, syncState?.questionIndex, syncState?.question, syncState?.questionStartedAt]);
+  }, [
+    syncState?.phase,
+    syncState?.questionIndex,
+    syncState?.question,
+    syncState?.questionStartedAt,
+  ]);
 
   const handleJoin = (e: React.FormEvent) => {
     e.preventDefault();
     const clean = name.trim().slice(0, 18);
     if (!clean) return;
-    localStorage.setItem(storageKey, JSON.stringify({ id: playerId, name: clean, avatar }));
+    localStorage.setItem(
+      storageKey,
+      JSON.stringify({ id: playerId, name: clean, avatar }),
+    );
     setJoined(true);
     channelRef.current?.send({
-      type: 'broadcast',
-      event: 'player:join',
+      type: "broadcast",
+      event: "player:join",
       payload: { id: playerId, name: clean, avatar, joinedAt: Date.now() },
     });
   };
 
-  const submitAnswer = (optionIdx: number) => {
-    if (!syncState || syncState.phase !== 'question') return;
+  const submitAnswer = (value: QuizAnswer) => {
+    if (
+      !connected ||
+      !syncState ||
+      syncState.phase !== "question" ||
+      Date.now() >
+        (syncState.questionStartedAt ?? 0) +
+          (syncState.question?.timeSeconds ?? 0) * 1000
+    )
+      return;
     const qIdx = syncState.questionIndex;
     if (selectedAnswers[qIdx] !== undefined) return;
 
-    setSelectedAnswers((prev) => ({ ...prev, [qIdx]: optionIdx }));
+    setSelectedAnswers((prev) => ({ ...prev, [qIdx]: value }));
     channelRef.current?.send({
-      type: 'broadcast',
-      event: 'player:answer',
+      type: "broadcast",
+      event: "player:answer",
       payload: {
         playerId,
         questionIndex: qIdx,
-        answerIndex: optionIdx,
+        answerIndex: typeof value === "number" ? value : -1,
+        value,
+        roundId: syncState.roundId,
         answeredAt: Date.now(),
       },
     });
   };
+
+  useEffect(() => {
+    setSelectedAnswers({});
+  }, [syncState?.roundId]);
 
   const myResult = syncState?.playerResults?.[playerId];
 
@@ -201,8 +235,8 @@ export const MobilePlayer: React.FC<MobilePlayerProps> = ({ roomCode }) => {
                 onClick={() => setAvatar(av)}
                 className={`flex h-12 items-center justify-center rounded-2xl text-2xl transition ${
                   avatar === av
-                    ? 'bg-[#E3BD78] scale-105 ring-2 ring-[#F4EAD6]'
-                    : 'bg-[#1C0B0D]/80 border border-[#E3BD78]/25'
+                    ? "bg-[#E3BD78] scale-105 ring-2 ring-[#F4EAD6]"
+                    : "bg-[#1C0B0D]/80 border border-[#E3BD78]/25"
                 }`}
               >
                 {av}
@@ -245,7 +279,7 @@ export const MobilePlayer: React.FC<MobilePlayerProps> = ({ roomCode }) => {
   );
 
   // 2. Question Active
-  if (syncState?.phase === 'question' && syncState.question) {
+  if (syncState?.phase === "question" && syncState.question) {
     const qIdx = syncState.questionIndex;
     const myChoice = selectedAnswers[qIdx];
 
@@ -257,11 +291,15 @@ export const MobilePlayer: React.FC<MobilePlayerProps> = ({ roomCode }) => {
             <span className="rounded-full bg-[#E3BD78]/20 border border-[#E3BD78]/40 px-3 py-1 font-mono-num text-xs font-bold text-[#E3BD78]">
               PYTANIE {qIdx + 1}/{syncState.totalQuestions}
             </span>
-            <span className="font-mono-num text-2xl font-extrabold text-[#E3BD78]">{timeLeft}s</span>
+            <span className="font-mono-num text-2xl font-extrabold text-[#E3BD78]">
+              {timeLeft}s
+            </span>
           </div>
 
           <div className="my-3 rounded-2xl border border-[#E3BD78]/40 bg-[#1C0B0D]/75 p-4 text-center">
-            <p className="font-display text-lg font-bold leading-snug">{syncState.question.question}</p>
+            <p className="font-display text-lg font-bold leading-snug">
+              {syncState.question.question}
+            </p>
           </div>
 
           {myChoice !== undefined ? (
@@ -272,25 +310,19 @@ export const MobilePlayer: React.FC<MobilePlayerProps> = ({ roomCode }) => {
             >
               <Check className="h-14 w-14 text-[#E3BD78] mb-2" />
               <div className="font-display text-2xl font-extrabold text-[#F4EAD6]">
-                WYBRANO: {OPT_STYLES[myChoice].letter}
+                ODPOWIEDŹ WYSŁANA
               </div>
-              <p className="mt-1 text-sm text-[#F4EAD6]/75">Patrz na duży ekran!</p>
+              <p className="mt-1 text-sm text-[#F4EAD6]/75">
+                Patrz na duży ekran!
+              </p>
             </motion.div>
           ) : (
-            <div className="grid grid-cols-1 gap-3 my-auto">
-              {syncState.question.options.map((opt, idx) => (
-                <button
-                  key={idx}
-                  onClick={() => submitAnswer(idx)}
-                  className={`flex items-center gap-3 rounded-2xl border-2 border-[#F4EAD6]/35 p-4 text-left font-bold text-[#F4EAD6] shadow-lg active:scale-95 transition ${OPT_STYLES[idx].bg}`}
-                >
-                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#1C0B0D]/75 font-mono-num text-xl font-extrabold text-[#E3BD78]">
-                    {OPT_STYLES[idx].letter}
-                  </span>
-                  <span className="text-base leading-tight">{opt}</span>
-                </button>
-              ))}
-            </div>
+            <AnswerControl
+              key={`${syncState.roundId}-${qIdx}`}
+              q={syncState.question}
+              onSubmit={submitAnswer}
+              disabled={!connected || timeLeft <= 0}
+            />
           )}
         </div>
       </div>
@@ -298,7 +330,7 @@ export const MobilePlayer: React.FC<MobilePlayerProps> = ({ roomCode }) => {
   }
 
   // 3. Reveal screen on phone
-  if (syncState?.phase === 'reveal') {
+  if (syncState?.phase === "reveal") {
     const qIdx = syncState.questionIndex;
     const answered = selectedAnswers[qIdx] !== undefined;
     const isCorrect = myResult?.lastCorrect;
@@ -312,22 +344,26 @@ export const MobilePlayer: React.FC<MobilePlayerProps> = ({ roomCode }) => {
             animate={{ scale: 1, opacity: 1 }}
             className={`w-full max-w-sm rounded-3xl border-2 p-8 shadow-2xl ${
               isCorrect
-                ? 'border-[#E3BD78] bg-[#1F4A3A]/90'
-                : 'border-[#F4EAD6]/30 bg-[#4A1D1F]/90'
+                ? "border-[#E3BD78] bg-[#1F4A3A]/90"
+                : "border-[#F4EAD6]/30 bg-[#4A1D1F]/90"
             }`}
           >
-            <div className="text-5xl mb-3">{isCorrect ? '🔥' : answered ? '😅' : '⏰'}</div>
+            <div className="text-5xl mb-3">
+              {isCorrect ? "🔥" : answered ? "😅" : "⏰"}
+            </div>
             <h2 className="font-display text-3xl font-extrabold text-[#F4EAD6]">
-              {isCorrect ? 'BRAWO!' : answered ? 'PUDŁO!' : 'CZAS MINĄŁ!'}
+              {isCorrect ? "BRAWO!" : answered ? "TWÓJ WYNIK" : "CZAS MINĄŁ!"}
             </h2>
-            {isCorrect && myResult?.lastPoints ? (
+            {answered && myResult?.lastPoints !== undefined ? (
               <p className="mt-2 font-mono-num text-2xl font-extrabold text-[#E3BD78]">
                 +{myResult.lastPoints} pkt
               </p>
             ) : null}
             {myResult && (
               <div className="mt-5 rounded-2xl bg-[#1C0B0D]/60 px-4 py-3 font-mono-num text-sm">
-                Twoje miejsce: <strong className="text-[#E3BD78]">#{myResult.rank}</strong> z {syncState.totalPlayers}
+                Twoje miejsce:{" "}
+                <strong className="text-[#E3BD78]">#{myResult.rank}</strong> z{" "}
+                {syncState.totalPlayers}
               </div>
             )}
           </motion.div>
@@ -337,7 +373,7 @@ export const MobilePlayer: React.FC<MobilePlayerProps> = ({ roomCode }) => {
   }
 
   // 4. Podium screen on phone
-  if (syncState?.phase === 'podium') {
+  if (syncState?.phase === "podium") {
     const rank = myResult?.rank ?? 99;
     const wonTwo = rank <= 3;
     const wonOne = rank > 3 && rank <= 10;
@@ -347,7 +383,9 @@ export const MobilePlayer: React.FC<MobilePlayerProps> = ({ roomCode }) => {
         {HeaderBar}
         <div className="flex flex-1 flex-col items-center justify-center p-6 text-center">
           <Trophy className="h-16 w-16 text-[#E3BD78] mb-3 animate-bounce" />
-          <h2 className="font-display text-4xl font-extrabold text-[#E3BD78]">KONIEC QUIZU!</h2>
+          <h2 className="font-display text-4xl font-extrabold text-[#E3BD78]">
+            KONIEC QUIZU!
+          </h2>
           {myResult && (
             <div className="mt-6 w-full max-w-sm rounded-3xl border-2 border-[#E3BD78] bg-[#2A0F12]/90 p-7 shadow-2xl">
               <div className="font-mono-num text-sm uppercase tracking-widest text-[#E3BD78]">
@@ -356,7 +394,9 @@ export const MobilePlayer: React.FC<MobilePlayerProps> = ({ roomCode }) => {
               <div className="font-mono-num text-6xl font-extrabold text-[#F4EAD6] my-2">
                 #{myResult.rank}
               </div>
-              <div className="font-mono-num text-lg text-[#E3BD78]">{myResult.score} punktów</div>
+              <div className="font-mono-num text-lg text-[#E3BD78]">
+                {myResult.score} punktów
+              </div>
 
               {wonTwo ? (
                 <div className="mt-5 rounded-2xl bg-[#E3BD78] p-3 font-extrabold text-[#241012]">
@@ -396,7 +436,8 @@ export const MobilePlayer: React.FC<MobilePlayerProps> = ({ roomCode }) => {
 
         {myResult?.isEarlyWinner && (
           <div className="mt-4 flex items-center gap-2 rounded-2xl bg-[#E3BD78] px-5 py-3 text-sm font-extrabold text-[#241012] shadow-xl">
-            <Crown className="h-5 w-5" /> SZYBKIE PALCE (#{myResult.joinOrder})! Zgarniasz bonus!
+            <Crown className="h-5 w-5" /> SZYBKIE PALCE (#{myResult.joinOrder})!
+            Zgarniasz bonus!
           </div>
         )}
 
@@ -406,7 +447,8 @@ export const MobilePlayer: React.FC<MobilePlayerProps> = ({ roomCode }) => {
             Patrz na duży ekran i baw się dobrze!
           </p>
           <p className="mt-2 text-xs text-[#F4EAD6]/60">
-            Gdy na ekranie zacznie się <strong>Rapid Quiz + QR</strong>, tutaj natychmiast pojawią się przyciski A / B / C / D.
+            Gdy na ekranie zacznie się <strong>Rapid Quiz + QR</strong>, tutaj
+            pojawi się mapa, suwak lub zadanie do rozwiązania.
           </p>
         </div>
 

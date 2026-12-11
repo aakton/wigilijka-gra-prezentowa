@@ -1,4 +1,6 @@
-import React, { useState } from 'react';
+import { QuestionEditor } from "./QuestionEditor";
+import { validateQuestions } from "../lib/quiz";
+import React, { useState } from "react";
 import {
   Check,
   Cloud,
@@ -12,10 +14,18 @@ import {
   Upload,
   X,
   Zap,
-} from 'lucide-react';
-import { BONUS_KOMUNIKATY, DEFAULT_MELODY_TRACKS, DEFAULT_QUIZ_QUESTIONS } from '../data/gameData';
-import { deleteAudioFile, saveCloudConfig, uploadAudioFile } from '../lib/cloud';
-import { MelodyTrack, QuizQuestion, SlideItem } from '../types';
+} from "lucide-react";
+import {
+  BONUS_KOMUNIKATY,
+  DEFAULT_MELODY_TRACKS,
+  DEFAULT_QUIZ_QUESTIONS,
+} from "../data/gameData";
+import {
+  deleteAudioFile,
+  saveCloudConfig,
+  uploadAudioFile,
+} from "../lib/cloud";
+import { MelodyTrack, QuizQuestion, SlideItem } from "../types";
 
 interface SlideGridModalProps {
   slides: SlideItem[];
@@ -77,7 +87,8 @@ export const SlideGridModal: React.FC<SlideGridModalProps> = ({
               Panel Prowadzącego & Skok do Slajdu
             </h2>
             <p className="text-xs text-[#F4EAD6]/70">
-              Skróty: Strzałki/PageDown = dalej • F = pełny ekran • B / . = pauza • M = wycisz dźwięki • G = ten panel
+              Skróty: Strzałki/PageDown = dalej • F = pełny ekran • B / . =
+              pauza • M = wycisz dźwięki • G = ten panel
             </p>
           </div>
           <button
@@ -93,13 +104,16 @@ export const SlideGridModal: React.FC<SlideGridModalProps> = ({
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#E3BD78]/50 bg-[#1F4A3A]/55 p-4">
             <div>
               <div className="flex items-center gap-2 text-sm font-extrabold text-[#E3BD78]">
-                <Cloud className="h-4 w-4" /> Współpraca w chmurze (MP3, Quiz, Komunikaty)
+                <Cloud className="h-4 w-4" /> Współpraca w chmurze (MP3, Quiz,
+                Komunikaty)
               </div>
               <p className="text-xs text-[#F4EAD6]/80 mt-0.5">
-                Wyślij link zespołowi — każdy może z domu dodać utwory MP3 i zmienić pytania, a tutaj zaktualizują się na żywo.
+                Wyślij link zespołowi — każdy może z domu dodać utwory MP3 i
+                zmienić pytania, a tutaj zaktualizują się na żywo.
                 {cloudUpdatedAt && (
                   <span className="ml-2 text-[#E3BD78]/90">
-                    (Ostatni zapis: {new Date(cloudUpdatedAt).toLocaleTimeString('pl-PL')})
+                    (Ostatni zapis:{" "}
+                    {new Date(cloudUpdatedAt).toLocaleTimeString("pl-PL")})
                   </span>
                 )}
               </p>
@@ -110,8 +124,14 @@ export const SlideGridModal: React.FC<SlideGridModalProps> = ({
                 onClick={copyEditorLink}
                 className="flex items-center gap-1.5 rounded-xl bg-[#E3BD78] px-3.5 py-2 text-xs font-extrabold text-[#241012] hover:bg-[#F4EAD6] cursor-pointer"
               >
-                {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
-                {copied ? 'Skopiowano link!' : 'Kopiuj link dla ekipy (?editor=1)'}
+                {copied ? (
+                  <Check className="h-3.5 w-3.5" />
+                ) : (
+                  <Copy className="h-3.5 w-3.5" />
+                )}
+                {copied
+                  ? "Skopiowano link!"
+                  : "Kopiuj link dla ekipy (?editor=1)"}
               </button>
               <a
                 href={editorUrl}
@@ -119,13 +139,16 @@ export const SlideGridModal: React.FC<SlideGridModalProps> = ({
                 rel="noreferrer"
                 className="flex items-center gap-1 rounded-xl border border-[#E3BD78]/40 bg-[#2A0F12] px-3 py-2 text-xs font-bold text-[#F4EAD6] hover:bg-[#4A1D1F]"
               >
-                <ExternalLink className="h-3.5 w-3.5 text-[#E3BD78]" /> Otwórz edytor
+                <ExternalLink className="h-3.5 w-3.5 text-[#E3BD78]" /> Otwórz
+                edytor
               </a>
               <button
                 onClick={handleSync}
                 className="flex items-center gap-1.5 rounded-xl border border-[#E3BD78]/40 bg-[#1C0B0D] px-3 py-2 text-xs font-bold text-[#F4EAD6] hover:bg-[#4A1D1F] cursor-pointer"
               >
-                <RefreshCw className={`h-3.5 w-3.5 text-[#E3BD78] ${syncing ? 'animate-spin' : ''}`} />
+                <RefreshCw
+                  className={`h-3.5 w-3.5 text-[#E3BD78] ${syncing ? "animate-spin" : ""}`}
+                />
                 Odśwież
               </button>
             </div>
@@ -134,7 +157,9 @@ export const SlideGridModal: React.FC<SlideGridModalProps> = ({
           {/* Quick Editors & Room settings */}
           <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[#E3BD78]/30 bg-[#1C0B0D]/70 p-4">
             <div className="flex flex-wrap items-center gap-3">
-              <span className="text-sm font-bold text-[#F4EAD6]">Kod pokoju QR:</span>
+              <span className="text-sm font-bold text-[#F4EAD6]">
+                Kod pokoju QR:
+              </span>
               <span className="rounded-lg bg-[#E3BD78] px-3 py-1 font-mono-num text-sm font-extrabold text-[#241012]">
                 {roomCode}
               </span>
@@ -166,15 +191,17 @@ export const SlideGridModal: React.FC<SlideGridModalProps> = ({
             </div>
 
             <div className="flex items-center gap-2">
-              <span className="text-sm font-bold text-[#F4EAD6]">Szybkie Palce (bonus QR):</span>
+              <span className="text-sm font-bold text-[#F4EAD6]">
+                Szybkie Palce (bonus QR):
+              </span>
               {[3, 5, 8, 10].map((n) => (
                 <button
                   key={n}
                   onClick={() => onChangeEarlyLimit(n)}
                   className={`rounded-lg px-2.5 py-1 font-mono-num text-xs font-extrabold cursor-pointer ${
                     earlyWinnerLimit === n
-                      ? 'bg-[#E3BD78] text-[#241012]'
-                      : 'border border-[#E3BD78]/30 text-[#F4EAD6]'
+                      ? "bg-[#E3BD78] text-[#241012]"
+                      : "border border-[#E3BD78]/30 text-[#F4EAD6]"
                   }`}
                 >
                   Top {n}
@@ -186,7 +213,8 @@ export const SlideGridModal: React.FC<SlideGridModalProps> = ({
           {/* Bonus Komunikaty from page 5 */}
           <div>
             <h3 className="mb-2 flex items-center gap-2 text-xs font-extrabold uppercase tracking-widest text-[#E3BD78]">
-              <Zap className="h-4 w-4" /> Komunikaty Bonusowe (z listy roboczej — odpal w dowolnej chwili!)
+              <Zap className="h-4 w-4" /> Komunikaty Bonusowe (z listy roboczej
+              — odpal w dowolnej chwili!)
             </h3>
             <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
               {BONUS_KOMUNIKATY.map((bonus) => (
@@ -198,8 +226,12 @@ export const SlideGridModal: React.FC<SlideGridModalProps> = ({
                   }}
                   className="flex flex-col items-start rounded-2xl border border-[#E3BD78]/50 bg-[#1F4A3A]/70 p-4 text-left hover:bg-[#1F4A3A] transition cursor-pointer"
                 >
-                  <span className="text-xs font-extrabold text-[#E3BD78]">{bonus.title}</span>
-                  <span className="mt-1 text-sm text-[#F4EAD6]/90">{bonus.body}</span>
+                  <span className="text-xs font-extrabold text-[#E3BD78]">
+                    {bonus.title}
+                  </span>
+                  <span className="mt-1 text-sm text-[#F4EAD6]/90">
+                    {bonus.body}
+                  </span>
                 </button>
               ))}
             </div>
@@ -220,12 +252,13 @@ export const SlideGridModal: React.FC<SlideGridModalProps> = ({
                   }}
                   className={`flex flex-col items-start rounded-2xl border p-3 text-left transition cursor-pointer ${
                     idx === currentIndex
-                      ? 'border-[#E3BD78] bg-[#E3BD78] text-[#241012]'
-                      : 'border-[#E3BD78]/30 bg-[#1C0B0D]/70 text-[#F4EAD6] hover:bg-[#4A1D1F]'
+                      ? "border-[#E3BD78] bg-[#E3BD78] text-[#241012]"
+                      : "border-[#E3BD78]/30 bg-[#1C0B0D]/70 text-[#F4EAD6] hover:bg-[#4A1D1F]"
                   }`}
                 >
                   <span className="font-mono-num text-[11px] font-extrabold opacity-75">
-                    {s.orderNumber ? `#${s.orderNumber}` : `Slajd ${idx + 1}`} • {s.badge}
+                    {s.orderNumber ? `#${s.orderNumber}` : `Slajd ${idx + 1}`} •{" "}
+                    {s.badge}
                   </span>
                   <span className="mt-1 font-display text-sm font-extrabold leading-tight line-clamp-2">
                     {s.title}
@@ -255,44 +288,22 @@ export const QuizEditorModal: React.FC<QuizEditorModalProps> = ({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const updateQ = (idx: number, patch: Partial<QuizQuestion>) => {
-    setDraft((prev) => prev.map((q, i) => (i === idx ? { ...q, ...patch } : q)));
-  };
-
-  const updateOption = (qIdx: number, optIdx: number, val: string) => {
-    setDraft((prev) =>
-      prev.map((q, i) => {
-        if (i !== qIdx) return q;
-        const nextOpts = [...q.options] as [string, string, string, string];
-        nextOpts[optIdx] = val;
-        return { ...q, options: nextOpts };
-      })
-    );
-  };
-
-  const addQuestion = () => {
+  const addQuestion = () =>
     setDraft((prev) => [
       ...prev,
-      {
-        id: `q-${Date.now()}`,
-        category: 'Młodzież',
-        question: 'Nowe pytanie...',
-        options: ['Opcja A', 'Opcja B', 'Opcja C', 'Opcja D'],
-        correctIndex: 0,
-        timeSeconds: 8,
-      },
+      { ...DEFAULT_QUIZ_QUESTIONS[2], id: crypto.randomUUID() },
     ]);
-  };
 
   const handleSaveCloud = async () => {
     setSaving(true);
     setError(null);
     try {
+      validateQuestions(draft);
       await saveCloudConfig({ questions: draft });
       onSave(draft);
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Błąd zapisu w chmurze');
+      setError(err instanceof Error ? err.message : "Błąd zapisu w chmurze");
     } finally {
       setSaving(false);
     }
@@ -307,7 +318,8 @@ export const QuizEditorModal: React.FC<QuizEditorModalProps> = ({
               Edytor Pytań Quizu ({draft.length})
             </h2>
             <p className="text-xs text-[#F4EAD6]/70">
-              Zmiany zapisują się w chmurze Supabase i trafiają do wszystkich współorganizatorów.
+              Zmiany zapisują się w chmurze Supabase i trafiają do wszystkich
+              współorganizatorów.
             </p>
           </div>
           <div className="flex items-center gap-2">
@@ -333,76 +345,7 @@ export const QuizEditorModal: React.FC<QuizEditorModalProps> = ({
         )}
 
         <div className="flex-1 overflow-y-auto space-y-4 pr-1">
-          {draft.map((q, idx) => (
-            <div key={q.id} className="rounded-2xl border border-[#E3BD78]/35 bg-[#1C0B0D]/80 p-4">
-              <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-                <span className="font-mono-num text-xs font-extrabold text-[#E3BD78]">
-                  PYTANIE #{idx + 1}
-                </span>
-                <div className="flex items-center gap-2">
-                  <select
-                    value={q.category}
-                    onChange={(e) =>
-                      updateQ(idx, { category: e.target.value as QuizQuestion['category'] })
-                    }
-                    className="rounded-lg bg-[#2A0F12] px-2 py-1 text-xs font-bold text-[#F4EAD6]"
-                  >
-                    <option value="Młodzież">Młodzież</option>
-                    <option value="Wigilijka">Wigilijka</option>
-                    <option value="Trudne (dla starszych)">Trudne (dla starszych)</option>
-                  </select>
-                  <select
-                    value={q.timeSeconds}
-                    onChange={(e) => updateQ(idx, { timeSeconds: Number(e.target.value) })}
-                    className="rounded-lg bg-[#2A0F12] px-2 py-1 font-mono-num text-xs font-bold text-[#E3BD78]"
-                  >
-                    {[5, 7, 8, 10, 12, 15].map((s) => (
-                      <option key={s} value={s}>
-                        {s} sek
-                      </option>
-                    ))}
-                  </select>
-                  <button
-                    onClick={() => setDraft((prev) => prev.filter((_, i) => i !== idx))}
-                    className="rounded-lg p-1 text-[#B8452F] hover:bg-[#4A1D1F] cursor-pointer"
-                  >
-                    <Trash2 className="h-4 w-4" />
-                  </button>
-                </div>
-              </div>
-
-              <input
-                type="text"
-                value={q.question}
-                onChange={(e) => updateQ(idx, { question: e.target.value })}
-                className="mb-3 w-full rounded-xl border border-[#E3BD78]/30 bg-[#2A0F12] px-3 py-2 text-sm font-bold text-[#F4EAD6]"
-              />
-
-              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                {q.options.map((opt, oIdx) => (
-                  <div key={oIdx} className="flex items-center gap-2">
-                    <input
-                      type="radio"
-                      name={`correct-${q.id}`}
-                      checked={q.correctIndex === oIdx}
-                      onChange={() => updateQ(idx, { correctIndex: oIdx as 0 | 1 | 2 | 3 })}
-                      className="accent-[#E3BD78]"
-                    />
-                    <input
-                      type="text"
-                      value={opt}
-                      onChange={(e) => updateOption(idx, oIdx, e.target.value)}
-                      className={`w-full rounded-lg border px-2.5 py-1.5 text-xs font-semibold ${
-                        q.correctIndex === oIdx
-                          ? 'border-[#E3BD78] bg-[#1F4A3A]/70 text-[#F4EAD6]'
-                          : 'border-[#F4EAD6]/20 bg-[#2A0F12]/60 text-[#F4EAD6]/85'
-                      }`}
-                    />
-                  </div>
-                ))}
-              </div>
-            </div>
-          ))}
+          <QuestionEditor questions={draft} onChange={setDraft} />
         </div>
 
         <div className="mt-4 flex items-center justify-between border-t border-[#E3BD78]/25 pt-4">
@@ -418,8 +361,12 @@ export const QuizEditorModal: React.FC<QuizEditorModalProps> = ({
             disabled={saving}
             className="flex items-center gap-2 rounded-xl bg-[#E3BD78] px-6 py-2.5 text-sm font-extrabold text-[#241012] hover:bg-[#F4EAD6] disabled:opacity-60 cursor-pointer"
           >
-            {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Cloud className="h-4 w-4" />}
-            {saving ? 'Zapisywanie...' : 'Zapisz w chmurze'}
+            {saving ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <Cloud className="h-4 w-4" />
+            )}
+            {saving ? "Zapisywanie..." : "Zapisz w chmurze"}
           </button>
         </div>
       </div>
@@ -456,10 +403,10 @@ export const TrackManagerModal: React.FC<TrackManagerModalProps> = ({
         const uploaded = await uploadAudioFile(file);
         added.push({
           id: `mp3-${Date.now()}-${i}`,
-          title: file.name.replace(/\.[^/.]+$/, ''),
-          artist: 'Wykonawca',
-          hint: '',
-          startMode: (draft.length + i) % 2 === 1 ? 'Od środka' : 'Od początku',
+          title: file.name.replace(/\.[^/.]+$/, ""),
+          artist: "Wykonawca",
+          hint: "",
+          startMode: (draft.length + i) % 2 === 1 ? "Od środka" : "Od początku",
           startSeconds: 40,
           audioUrl: uploaded.publicUrl,
           storagePath: uploaded.path,
@@ -468,10 +415,10 @@ export const TrackManagerModal: React.FC<TrackManagerModalProps> = ({
       }
       setDraft((prev) => [...prev, ...added]);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Błąd wgrywania pliku MP3');
+      setError(err instanceof Error ? err.message : "Błąd wgrywania pliku MP3");
     } finally {
       setUploading(false);
-      e.target.value = '';
+      e.target.value = "";
     }
   };
 
@@ -480,10 +427,10 @@ export const TrackManagerModal: React.FC<TrackManagerModalProps> = ({
       ...prev,
       {
         id: `m-${Date.now()}`,
-        title: 'Nowy utwór',
-        artist: 'Wykonawca',
-        hint: '',
-        startMode: 'Od początku',
+        title: "Nowy utwór",
+        artist: "Wykonawca",
+        hint: "",
+        startMode: "Od początku",
         startSeconds: 0,
       },
     ]);
@@ -505,7 +452,9 @@ export const TrackManagerModal: React.FC<TrackManagerModalProps> = ({
       onSave(draft);
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Błąd zapisu listy w chmurze');
+      setError(
+        err instanceof Error ? err.message : "Błąd zapisu listy w chmurze",
+      );
     } finally {
       setSaving(false);
     }
@@ -520,7 +469,8 @@ export const TrackManagerModal: React.FC<TrackManagerModalProps> = ({
               Utwory „Jaka to melodia?” (Chmura)
             </h2>
             <p className="text-xs text-[#F4EAD6]/70">
-              Pliki MP3 wysyłane są do Supabase Storage — zagrają na każdym urządzeniu!
+              Pliki MP3 wysyłane są do Supabase Storage — zagrają na każdym
+              urządzeniu!
             </p>
           </div>
           <div className="flex items-center gap-2">
@@ -569,14 +519,23 @@ export const TrackManagerModal: React.FC<TrackManagerModalProps> = ({
 
         <div className="flex-1 overflow-y-auto space-y-3 pr-1">
           {draft.map((t, idx) => (
-            <div key={t.id} className="rounded-2xl border border-[#E3BD78]/35 bg-[#1C0B0D]/80 p-3.5">
+            <div
+              key={t.id}
+              className="rounded-2xl border border-[#E3BD78]/35 bg-[#1C0B0D]/80 p-3.5"
+            >
               <div className="flex flex-wrap items-center gap-2 mb-2">
-                <span className="font-mono-num text-xs font-extrabold text-[#E3BD78]">#{idx + 1}</span>
+                <span className="font-mono-num text-xs font-extrabold text-[#E3BD78]">
+                  #{idx + 1}
+                </span>
                 <input
                   type="text"
                   value={t.title}
                   onChange={(e) =>
-                    setDraft((p) => p.map((x, i) => (i === idx ? { ...x, title: e.target.value } : x)))
+                    setDraft((p) =>
+                      p.map((x, i) =>
+                        i === idx ? { ...x, title: e.target.value } : x,
+                      ),
+                    )
                   }
                   placeholder="Tytuł piosenki"
                   className="flex-1 rounded-lg bg-[#2A0F12] px-2.5 py-1 text-sm font-bold text-[#F4EAD6]"
@@ -585,7 +544,11 @@ export const TrackManagerModal: React.FC<TrackManagerModalProps> = ({
                   type="text"
                   value={t.artist}
                   onChange={(e) =>
-                    setDraft((p) => p.map((x, i) => (i === idx ? { ...x, artist: e.target.value } : x)))
+                    setDraft((p) =>
+                      p.map((x, i) =>
+                        i === idx ? { ...x, artist: e.target.value } : x,
+                      ),
+                    )
                   }
                   placeholder="Wykonawca"
                   className="flex-1 rounded-lg bg-[#2A0F12] px-2.5 py-1 text-sm text-[#E3BD78]"
@@ -604,9 +567,14 @@ export const TrackManagerModal: React.FC<TrackManagerModalProps> = ({
                     setDraft((p) =>
                       p.map((x, i) =>
                         i === idx
-                          ? { ...x, startMode: e.target.value as 'Od początku' | 'Od środka' }
-                          : x
-                      )
+                          ? {
+                              ...x,
+                              startMode: e.target.value as
+                                | "Od początku"
+                                | "Od środka",
+                            }
+                          : x,
+                      ),
                     )
                   }
                   className="rounded-lg bg-[#2A0F12] px-2 py-1 font-bold text-[#F4EAD6]"
@@ -614,7 +582,7 @@ export const TrackManagerModal: React.FC<TrackManagerModalProps> = ({
                   <option value="Od początku">Od początku</option>
                   <option value="Od środka">Od środka</option>
                 </select>
-                {t.startMode === 'Od środka' && (
+                {t.startMode === "Od środka" && (
                   <label className="flex items-center gap-1 text-[#F4EAD6]/80">
                     Start od (sek):
                     <input
@@ -625,8 +593,10 @@ export const TrackManagerModal: React.FC<TrackManagerModalProps> = ({
                       onChange={(e) =>
                         setDraft((p) =>
                           p.map((x, i) =>
-                            i === idx ? { ...x, startSeconds: Number(e.target.value) } : x
-                          )
+                            i === idx
+                              ? { ...x, startSeconds: Number(e.target.value) }
+                              : x,
+                          ),
                         )
                       }
                       className="w-16 rounded-lg bg-[#2A0F12] px-2 py-1 font-mono-num text-[#E3BD78]"
@@ -635,8 +605,14 @@ export const TrackManagerModal: React.FC<TrackManagerModalProps> = ({
                 )}
                 {t.audioUrl && (
                   <div className="flex items-center gap-2">
-                    <span className="text-emerald-400">☁️ {t.fileName || 'MP3 w chmurze'}</span>
-                    <audio controls src={t.audioUrl} className="h-7 max-w-[180px]" />
+                    <span className="text-emerald-400">
+                      ☁️ {t.fileName || "MP3 w chmurze"}
+                    </span>
+                    <audio
+                      controls
+                      src={t.audioUrl}
+                      className="h-7 max-w-[180px]"
+                    />
                   </div>
                 )}
               </div>
@@ -657,8 +633,12 @@ export const TrackManagerModal: React.FC<TrackManagerModalProps> = ({
             disabled={saving || uploading}
             className="flex items-center gap-2 rounded-xl bg-[#E3BD78] px-6 py-2.5 text-sm font-extrabold text-[#241012] hover:bg-[#F4EAD6] disabled:opacity-60 cursor-pointer"
           >
-            {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Cloud className="h-4 w-4" />}
-            {saving ? 'Zapisywanie...' : 'Zapisz w chmurze'}
+            {saving ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <Cloud className="h-4 w-4" />
+            )}
+            {saving ? "Zapisywanie..." : "Zapisz w chmurze"}
           </button>
         </div>
       </div>
