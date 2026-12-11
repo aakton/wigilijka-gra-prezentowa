@@ -200,3 +200,15 @@ export function validateQuestions(qs: QuizQuestion[]) {
       throw Error("Sprawdź prawidłową odpowiedź.");
   }
 }
+
+// The timed photo round reserves a quarter of its points for speed. A miss earns nothing.
+export function roundPoints(
+  question: QuizQuestion,
+  accuracy: number,
+  elapsedMs: number,
+) {
+  if (question.kind !== "spot") return accuracy;
+  const speed =
+    1 - Math.min(1, Math.max(0, elapsedMs / (question.timeSeconds * 1000)));
+  return Math.round(accuracy * (0.75 + 0.25 * speed));
+}

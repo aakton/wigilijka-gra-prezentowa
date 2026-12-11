@@ -58,6 +58,7 @@ export type QuizAnswer =
 export interface QuizQuestion {
   kind?: QuestionKind;
   imageUrl?: string;
+  logoBackdrop?: string;
   imageLabel?: string;
   imageCredit?: string;
   imageSource?: string;
@@ -118,6 +119,7 @@ export interface Player {
       points: number;
       correct: boolean;
       answeredAt: number;
+      revision?: number;
     }
   >;
 }
@@ -156,6 +158,7 @@ export interface HostSyncPayload {
       score: number;
       rank: number;
       answeredQuestionIndex?: number;
+      answerRevision?: number;
       lastCorrect?: boolean;
       lastPoints?: number;
     }

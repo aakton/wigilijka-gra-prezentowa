@@ -9,11 +9,11 @@
 
 Otwórz ekran na komputerze podłączonym do dużego ekranu. `M` pokazuje i ukrywa menu, `G` otwiera plan i edytory; strzałka w prawo przechodzi dalej lub odsłania odpowiedź. `F` włącza pełny ekran, `U` wycisza efekty. Przeglądarka prowadzącego musi pozostać otwarta podczas gry — to ona prowadzi pokój i liczy punkty.
 
-Sześć edytowalnych rund: mapa, chronologia, liczba na suwaku, przywracanie koloru logo, wskazanie miejsca na obrazku i rozpoznawanie fragmentu. Każda daje do 1000 pkt za dokładność, bez premii za szybkość. Czas na rundę jest edytowalny. Punktacja mapy używa odległości po powierzchni Ziemi, koloru — odległości w przestrzeni CIELAB, kolejności — udziału poprawnie uporządkowanych par. Odpowiedź można zatwierdzić raz, przed końcem czasu.
+Quiz ma pięć edytowalnych rund. Ostatnie zaznaczenie, kolejność albo wpisana wartość zapisuje się po upływie czasu. GeoGuessr pokazuje wszystkie wskazania oraz najbliższe trafienie. Chronologię układa się przeciągając kafelki, a w logo Juniors odtwarza się kolor litery J. W rundzie ze zdjęciem grupowym maksymalnie 25% punktów zależy od szybkości ostatniego wskazania, pozostała część od celności.
 
 Panel współorganizatora pozwala dodawać MP3 (maks. 25 MB), pytania oraz komunikaty. Przesłane MP3 są przechowywane w Supabase, a pytania i komunikaty w wspólnej konfiguracji. Obrazy PNG/JPG/WebP (maks. 10 MB przed kompresją) są zmniejszane i zapisywane z konfiguracją. Własne logo do kolorowania powinno mieć przezroczyste tło. Po edycji kliknij „Zapisz wszystko w chmurze”. Nie edytujcie równocześnie tych samych pól; ostatni zapis zastępuje wcześniejszy. Przed edycją na drugim urządzeniu użyj „Odśwież”.
 
-Zmiany pytań podczas quizu są wczytywane po jego zresetowaniu. Przykładowe rundy można dowolnie podmienić, zmienić ich kolejność albo usunąć. W rundzie chronologii wpisz elementy w poprawnej kolejności; telefon pokaże je w innej kolejności. Dla fragmentu wpisz też akceptowane odpowiedzi. Wielkość liter, polskie znaki i dodatkowe spacje nie wpływają na rozpoznanie odpowiedzi.
+Zmiany pytań podczas quizu są wczytywane po jego zresetowaniu. Przykładowe rundy można dowolnie podmienić, zmienić ich kolejność albo usunąć. W rundzie chronologii wpisz elementy w poprawnej kolejności; telefon pokaże je w innej kolejności. 
 
 ## Uruchomienie lokalne i publikacja
 
@@ -38,13 +38,13 @@ Zdjęcie `public/santa-village.jpg`: Floppyjb, [Santa Claus Village](https://com
 
 Główny adres otwiera czysty pokaz: brak dolnego paska, drukowania kart, wyboru tempa i przycisków organizatora na slajdach. Naciśnij `M`, żeby je odsłonić; `Escape` zamyka menu i panele. Wersja `?rehearsal=1` pokazuje narzędzia prób i oznaczenie PRÓBA. Dolny pasek również pojawia się dopiero po wywołaniu menu.
 
-Próby mają osobny pokój graczy. Przejście między próbą i pokazem rozpoczyna oddzielną sesję graczy, bez przenoszenia uczestników i punktów. Tempo bingo (2 / 2,5 / 3 / 4 / 5 sekund), zakres 1–75 / 1–90 i ustawienia kostki zmienisz w menu. „Zapisz ustawienia w chmurze” udostępnia je na innych komputerach i zachowuje do pokazu. Domyślne tempo pozostawiono na 2,5 sekundy.
+Próby mają osobny pokój graczy. Przejście między próbą i pokazem rozpoczyna oddzielną sesję graczy, bez przenoszenia uczestników i punktów. Tempo bingo (2 / 2,5 / 3 / 4 / 5 sekund), zakres 1–75 / 1–90 i ustawienia kostki zmienisz w menu. „Zapisz ustawienia w chmurze” udostępnia je na innych komputerach i zachowuje do pokazu. Domyślnie bingo losuje co 2 sekundy, a cel kostki zmienia się co 20 sekund.
 
 W melodii wizualizer zawsze działa. `P` odtwarza / zatrzymuje MP3, `O` odkrywa odpowiedź, `N` wybiera kolejny utwór. Pilotem `→`: start rund, odkrycie odpowiedzi, kolejny utwór, a po ostatnim utworze następny slajd. Nazwy plików i instrukcje techniczne są ukryte podczas pokazu. Bingo: `P` pauza / wznowienie, `W` kolejny zwycięzca. Kostka: `D` losuje. Komunikaty: `T` pauza / wznowienie, `R` reset czasu. Na koniec prób odśwież strony przed wejściem gości, aby wszyscy korzystali z aktualnej wersji.
 
 ## Test 100 graczy
 
-11 grudnia 2026 wykonano test 100 niezależnych klientów WebSocket przeciwko rzeczywistemu serwerowi Supabase i ekranowi prowadzącego uruchomionemu w Chrome. Wejścia rozpoczynały się wspólnie, z rozłożeniem subskrypcji na 1 sekundę takim jak w aplikacji. Każda runda otrzymała 100 odpowiedzi w oknie około 0,65 sekundy.
+Poprzednią wersję z sześcioma rundami sprawdzono 11 grudnia 2026 z użyciem 100 niezależnych klientów WebSocket przeciwko rzeczywistemu serwerowi Supabase i ekranowi prowadzącego uruchomionemu w Chrome. Wejścia rozpoczynały się wspólnie, z rozłożeniem subskrypcji na 1 sekundę takim jak w aplikacji. Każda runda otrzymała 100 odpowiedzi w oknie około 0,65 sekundy.
 
 Wynik pełnego przebiegu (102 sekundy): 100/100 połączeń i wejść, 600/600 przyjętych odpowiedzi, 100/100 odbiorców podium, zero nieoczekiwanych rozłączeń i błędów transportu. Dziesięć celowych ponownych połączeń zachowało graczy i punktację. Sześćdziesiąt zduplikowanych odpowiedzi nie podwoiło punktów. Wszyscy kończyli z oczekiwanym wynikiem 6000 pkt. Potwierdzenie wejścia: p95 2160 ms, maksimum 2314 ms. Potwierdzenie odpowiedzi przez prowadzącego: p95 2408 ms, maksimum 3566 ms.
 
@@ -60,8 +60,10 @@ Powtórzenie testu jest świadomą operacją na prawdziwej chmurze. Otwórz pust
 node scripts/load-test.mjs --room KOD --count 100 --duration 300 --out load-test-results.json
 ```
 
-Rozpocznij quiz i przechodź dalej dopiero po komunikacie `ACK round=... 100/100`. Nie przechodź dwa razy, jeżeli timer sam odsłonił już odpowiedź. Po trzeciej rundzie zostaw odsłoniętą odpowiedź na kilka sekund, żeby wykonać próbę ponownego łączenia. Po szóstej pokaż podium. Nie uruchamiaj testu podczas właściwej imprezy.
+Rozpocznij quiz i przechodź dalej dopiero po komunikacie `ACK round=... 100/100`. Nie przechodź dwa razy, jeżeli timer sam odsłonił już odpowiedź. Po trzeciej rundzie zostaw odsłoniętą odpowiedź na kilka sekund, żeby wykonać próbę ponownego łączenia. Po ostatniej rundzie pokaż podium. Nie uruchamiaj testu podczas właściwej imprezy.
 
 ## Pozostałe sprawdzenia
 
 Testy punktacji sześciu typów, niepoprawnych danych, kodów QR, kierunków animacji i grupowania aktualizacji są uruchamiane przez `npm test` oraz przed publikacją w GitHub Actions. Sprawdzono rzeczywisty zapis/odczyt konfiguracji i pliku audio oraz ustawienia odczytane w drugiej karcie. Przegląd slajdów obejmuje widok projektora 1280 × 720, brak widocznych przycisków w pokazie, bingo, melodię z wizualizerem, komunikaty, kostkę i finał.
+
+W panelu **Muzyka w tle** jest miejsce na pięć MP3 na ekran oczekiwania i piętnaście na grę. Pierwsze kliknięcie lub naciśnięcie klawisza pozwala przeglądarce zacząć grać. Muzyka zapętla się, ścisza przy zasadach i komunikatach oraz podczas zapowiedzi po naciśnięciu `V`. Gdy odtwarzana jest zagadka muzyczna, tło jest wyciszane. Efekty pochodzą z [Kenney Interface Sounds](https://kenney.nl/assets/interface-sounds), licencja CC0.

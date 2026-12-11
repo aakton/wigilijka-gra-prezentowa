@@ -1,3 +1,4 @@
+import { Reorder } from "framer-motion";
 import React, { useEffect, useRef, useState } from "react";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
@@ -8,10 +9,12 @@ export function GuessMap({
   onChange,
   target,
   guesses = [],
+  nearest,
 }: {
   onChange?: (v: QuizAnswer) => void;
   target?: { lat: number; lng: number };
   guesses?: { lat: number; lng: number }[];
+  nearest?: { lat: number; lng: number };
 }) {
   const div = useRef<HTMLDivElement>(null),
     cb = useRef(onChange);
@@ -30,7 +33,7 @@ export function GuessMap({
       zoomAnimation: false,
       fadeAnimation: false,
       markerZoomAnimation: false,
-      minZoom: 2,
+      minZoom: target ? 1 : 2,
       maxZoom: 10,
     }).setView(target ? [target.lat, target.lng] : [45, 15], target ? 3 : 2, {
       animate: false,
@@ -55,7 +58,11 @@ export function GuessMap({
       cb.current({ lat, lng });
     });
     for (const g of guesses)
-      L.circleMarker([g.lat, g.lng], { radius: 5, color: "#B8452F" }).addTo(m);
+      L.circleMarker([g.lat, g.lng], {
+        radius: 5,
+        color: "#843527",
+        fillOpacity: 0.65,
+      }).addTo(m);
     if (target) {
       L.circleMarker([target.lat, target.lng], {
         radius: 10,
@@ -63,7 +70,30 @@ export function GuessMap({
         fillOpacity: 1,
       }).addTo(m);
     }
-    const t = setTimeout(() => m.invalidateSize(), 100);
+    if (nearest && target) {
+      L.polyline(
+        [
+          [target.lat, target.lng],
+          [nearest.lat, nearest.lng],
+        ],
+        { color: "#2A0F12", dashArray: "6 6", weight: 2 },
+      ).addTo(m);
+      L.circleMarker([nearest.lat, nearest.lng], {
+        radius: 9,
+        color: "#2A0F12",
+        fillColor: "#E3BD78",
+        fillOpacity: 1,
+      }).addTo(m);
+    }
+    const t = setTimeout(() => {
+      m.invalidateSize();
+      if (target && guesses.length)
+        m.fitBounds(L.latLngBounds([target, ...guesses]), {
+          padding: [28, 28],
+          maxZoom: 7,
+          animate: false,
+        });
+    }, 100);
     return () => {
       clearTimeout(t);
       m.stop();
@@ -73,7 +103,7 @@ export function GuessMap({
   return (
     <div
       ref={div}
-      className="guess-map"
+      className={target ? "guess-map guess-map-reveal" : "guess-map"}
       aria-label="Mapa świata — dotknij, aby zaznaczyć lokalizację"
     />
   );
@@ -81,10 +111,25 @@ export function GuessMap({
 export function LogoPreview({
   color,
   imageUrl,
+  backdrop,
 }: {
+  backdrop?: string;
   color: string;
   imageUrl?: string;
 }) {
+  if (backdrop && imageUrl)
+    return (
+      <div
+        className="juniors-logo"
+        role="img"
+        aria-label="Logo Juniors z kolorowaną literą J"
+      >
+        <img src={backdrop} alt="" />
+        <div
+          style={{ backgroundColor: color, maskImage: `url("${imageUrl}")` }}
+        />
+      </div>
+    );
   return imageUrl ? (
     <div
       className="logo-mask"
@@ -117,13 +162,20 @@ export function QuestionVisual({
       <LogoPreview
         color={reveal ? String(q.target) : "#888888"}
         imageUrl={q.imageUrl}
+        backdrop={q.logoBackdrop}
       />
     );
   if (q.imageUrl)
     return (
       <figure>
         <div
-          className={q.kind === "zoom" && !reveal ? "zoom-crop" : ""}
+          className={
+            q.kind === "spot"
+              ? "spot-stage-photo"
+              : q.kind === "zoom" && !reveal
+                ? "zoom-crop"
+                : ""
+          }
           style={
             q.kind === "zoom" && !reveal
               ? {
@@ -146,6 +198,15 @@ export function QuestionVisual({
                 : undefined
             }
           />
+          {q.kind === "spot" && reveal && q.target && (
+            <span
+              className="face-target"
+              style={{
+                left: `${(q.target as { x: number }).x * 100}%`,
+                top: `${(q.target as { y: number }).y * 100}%`,
+              }}
+            />
+          )}
         </div>
         {q.imageLabel && <figcaption>{q.imageLabel}</figcaption>}
         {q.imageCredit && (
@@ -183,11 +244,11 @@ export function QuestionVisual({
 }
 export function AnswerControl({
   q,
-  onSubmit,
+  onChange,
   disabled = false,
 }: {
   q: VisibleQuestion;
-  onSubmit: (v: QuizAnswer) => void;
+  onChange: (v: QuizAnswer) => void;
   disabled?: boolean;
 }) {
   const [value, setValue] = useState<QuizAnswer>(
@@ -201,12 +262,31 @@ export function AnswerControl({
           ? (q.items ?? []).map((_, i) => i)
           : "",
   );
-  const [chosen, setChosen] = useState(
-    q.kind === "number" || q.kind === "color" || q.kind === "order",
-  );
+  const [chosen, setChosen] = useState(false);
+  const [hue, setHue] = useState(210);
+  const [lightness, setLightness] = useState(50);
+  const colorAt = (h: number, l: number) => {
+    // A fixed saturation close to the printed logo leaves two simple controls.
+    const a = 0.84 * Math.min(l / 100, 1 - l / 100);
+    return (
+      "#" +
+      [0, 8, 4]
+        .map((n) => {
+          const k = (n + h / 30) % 12;
+          return Math.round(
+            255 * (l / 100 - a * Math.max(-1, Math.min(k - 3, 9 - k, 1))),
+          )
+            .toString(16)
+            .padStart(2, "0");
+        })
+        .join("")
+    );
+  };
   const change = (v: QuizAnswer) => {
+    if (disabled) return;
     setValue(v);
     setChosen(true);
+    onChange(v);
   };
   return (
     <div className="answer-control">
@@ -226,6 +306,7 @@ export function AnswerControl({
           <input
             aria-label="Twoja liczba"
             type="range"
+            disabled={disabled}
             min={q.min}
             max={q.max}
             step={q.step ?? 1}
@@ -241,53 +322,109 @@ export function AnswerControl({
       )}
       {q.kind === "color" && (
         <>
-          <LogoPreview color={String(value)} imageUrl={q.imageUrl} />
-          <label className="color-label">
-            Wybierz kolor
+          <LogoPreview
+            color={chosen ? String(value) : "#888888"}
+            imageUrl={q.imageUrl}
+            backdrop={q.logoBackdrop}
+          />
+          <label className="palette-label">
+            Kolor
             <input
-              aria-label="Twój kolor logo"
-              type="color"
-              value={String(value)}
-              onInput={(e) => change(e.currentTarget.value)}
-              onChange={(e) => change(e.target.value)}
+              aria-label="Kolor"
+              type="range"
+              min="0"
+              max="359"
+              value={hue}
+              disabled={disabled}
+              className="hue-range"
+              onChange={(event) => {
+                const next = Number(event.target.value);
+                setHue(next);
+                change(colorAt(next, lightness));
+              }}
+            />
+          </label>
+          <label className="palette-label">
+            Jasność
+            <input
+              aria-label="Jasność"
+              type="range"
+              min="0"
+              max="100"
+              value={lightness}
+              disabled={disabled}
+              className="light-range"
+              style={{
+                background: `linear-gradient(90deg, black, hsl(${hue} 84% 50%), white)`,
+              }}
+              onChange={(event) => {
+                const next = Number(event.target.value);
+                setLightness(next);
+                change(colorAt(hue, next));
+              }}
             />
           </label>
         </>
       )}
       {q.kind === "order" && (
         <>
-          <p>Przesuwaj strzałkami. Góra = najwcześniej.</p>
-          {(value as number[]).map((index, pos) => (
-            <div className="order-row" key={index}>
-              <span>
-                {pos + 1}. {q.items?.[index]}
-              </span>
-              {[-1, 1].map((d) => (
-                <button
-                  type="button"
-                  aria-label={d < 0 ? "Przesuń w górę" : "Przesuń w dół"}
-                  key={d}
-                  disabled={
-                    disabled ||
-                    pos + d < 0 ||
-                    pos + d >= (value as number[]).length
-                  }
-                  onClick={() => {
-                    const a = [...(value as number[])];
-                    [a[pos], a[pos + d]] = [a[pos + d], a[pos]];
-                    change(a);
-                  }}
-                >
-                  {d < 0 ? "↑" : "↓"}
-                </button>
-              ))}
-            </div>
-          ))}
+          <p>
+            Chwyć kafelek i przesuń. Najwcześniejszy projekt powinien być na
+            górze.
+          </p>
+          <Reorder.Group
+            axis="y"
+            values={value as number[]}
+            onReorder={change}
+            className="sortable-quiz"
+          >
+            {(value as number[]).map((index, pos) => (
+              <Reorder.Item
+                dragListener={!disabled}
+                value={index}
+                key={index}
+                className="order-row"
+                whileDrag={{ scale: 1.035, boxShadow: "0 10px 24px #0009" }}
+                transition={{ type: "spring", stiffness: 340, damping: 30 }}
+              >
+                <b aria-hidden="true">⠿</b>
+                <span>
+                  {pos + 1}. {q.items?.[index]}
+                </span>
+                {[-1, 1].map((offset) => (
+                  <button
+                    type="button"
+                    key={offset}
+                    aria-label={offset < 0 ? "Przesuń w górę" : "Przesuń w dół"}
+                    disabled={
+                      disabled ||
+                      pos + offset < 0 ||
+                      pos + offset >= (value as number[]).length
+                    }
+                    onPointerDown={(event) => event.stopPropagation()}
+                    onClick={() => {
+                      const next = [...(value as number[])];
+                      [next[pos], next[pos + offset]] = [
+                        next[pos + offset],
+                        next[pos],
+                      ];
+                      change(next);
+                    }}
+                  >
+                    {offset < 0 ? "↑" : "↓"}
+                  </button>
+                ))}
+              </Reorder.Item>
+            ))}
+          </Reorder.Group>
         </>
       )}
       {q.kind === "spot" && (
         <>
-          <p>Dotknij wybranego miejsca na ilustracji.</p>
+          <p>
+            Dotknij środka twarzy. Punkty zależą od odległości i czasu wybranego
+            trafienia.
+          </p>
           <div
             className="spot-image"
             onClick={(e) => {
@@ -338,15 +475,10 @@ export function AnswerControl({
             {o}
           </button>
         ))}
-      <button
-        className="quiz-submit"
-        disabled={disabled || !chosen || value === ""}
-        onClick={() => onSubmit(value)}
-      >
-        Zatwierdź odpowiedź
-      </button>
-      <p className="answer-note">
-        Do 1000 pkt za dokładność. Możesz zmieniać wybór do zatwierdzenia.
+      <p className="answer-note" aria-live="polite">
+        {chosen
+          ? "Wybrano. Gra zaliczy ostatnią odpowiedź po upływie czasu."
+          : "Ostatni wybór zapisze się automatycznie."}
       </p>
     </div>
   );

@@ -1,3 +1,5 @@
+import {DEFAULT_QUIZ_QUESTIONS, eventQuestions} from "../src/data/gameData";
+import {roundPoints} from "../src/lib/quiz";
 /** Opt-in test: 100 independent real WebSocket clients against a host open in a dedicated room. */
 import { createClient } from "@supabase/supabase-js";
 import { writeFile } from "node:fs/promises";
@@ -20,7 +22,8 @@ if (!/^[A-Z0-9]{4,24}$/.test(room) || count < 1 || count > 120)
   );
 const output = arg("--out", "load-test-results.json");
 const cfg = await fetchCloudConfig();
-const questions = cfg?.questions ?? [];
+const questions = eventQuestions(cfg?.questions ?? DEFAULT_QUIZ_QUESTIONS);
+const expectedScores = new Map<string, number>();
 const started = Date.now();
 let finishing = false;
 let lastState: HostSyncPayload | undefined;
@@ -83,7 +86,7 @@ async function finish(reason: string) {
     scoreChecks: clients.map((p) => ({
       id: p.id,
       score: p.score,
-      expected: questions.length * 1000,
+      expected: expectedScores.get(p.id),
       rank: p.rank,
     })),
     errors,
@@ -103,7 +106,7 @@ async function finish(reason: string) {
       joins.size === count &&
       podium.size === count &&
       acked.every((s) => s.size === count) &&
-      clients.every((p) => p.score === questions.length * 1000) &&
+      clients.every((p) => p.score === expectedScores.get(p.id)) &&
       unexpectedDisconnects === 0
       ? 0
       : 1,
@@ -169,8 +172,11 @@ function attach(p: any) {
         roundId: state.roundId,
         value,
         answeredAt: Date.now(),
+        revision: 2,
         answerIndex: typeof value === "number" ? value : -1,
       };
+      expectedScores.set(p.id, (expectedScores.get(p.id) ?? 0) +
+        roundPoints(q, 1000, answer.answeredAt - (state.questionStartedAt ?? answer.answeredAt)));
       p.answerSent[i] = Date.now();
       try {
         const before = Date.now();
@@ -179,7 +185,8 @@ function attach(p: any) {
         answered[i].add(p.index);
         if (p.index < 10) {
           duplicateChecks++;
-          await sendPlayerEvent(room, "player:answer", answer);
+          await sendPlayerEvent(room, "player:answer",
+            q.kind === "number" ? {...answer, revision:1, value:q.max} : answer);
         }
       } catch (e) {
         errors.push({ phase: "answer", i, p: p.index, message: String(e) });

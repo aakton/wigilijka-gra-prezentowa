@@ -117,7 +117,15 @@ export const KomunikatSlide: React.FC<KomunikatSlideProps> = ({
 
         {/* Visual Art */}
         <div className="mb-6 flex min-h-[150px] items-center justify-center">
-          <KomunikatIllustration art={slide.art} />
+          {slide.art === "legendary" ? (
+            <img
+              className="legendary-gift"
+              src={`${import.meta.env.BASE_URL}event/legendary.webp`}
+              alt="Złoty prezent Legendary"
+            />
+          ) : (
+            <KomunikatIllustration art={slide.art} />
+          )}
         </div>
 
         {/* Title */}

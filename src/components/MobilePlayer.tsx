@@ -61,9 +61,13 @@ export const MobilePlayer: React.FC<MobilePlayerProps> = ({ roomCode }) => {
 
   const [connected, setConnected] = useState(false);
   const [syncState, setSyncState] = useState<HostSyncPayload | null>(null);
-  const [selectedAnswers, setSelectedAnswers] = useState<
-    Record<number, QuizAnswer>
-  >({});
+  const [draft, setDraft] = useState<{
+    key: string;
+    value: QuizAnswer;
+    revision: number;
+    answeredAt: number;
+  }>();
+  const sequence = useRef(Date.now() * 100);
   const [timeLeft, setTimeLeft] = useState<number>(0);
 
   const [images, setImages] = useState<Record<string, string>>({});
@@ -147,45 +151,75 @@ export const MobilePlayer: React.FC<MobilePlayerProps> = ({ roomCode }) => {
     return () => clearInterval(id);
   }, [connected, joined, acknowledged, roomCode, playerId]);
 
-  // Retry until the host's next batched snapshot confirms the answer, not merely the HTTP server.
   const acknowledgedQuestion =
     syncState?.playerResults?.[playerId]?.answeredQuestionIndex;
+  const acknowledgedRevision =
+    syncState?.playerResults?.[playerId]?.answerRevision ?? -1;
+  const draftKey = `${syncState?.roundId}-${syncState?.questionIndex}`;
+  const activeDraft = draft?.key === draftKey ? draft : undefined;
+  const latestDraft = useRef(activeDraft);
+  latestDraft.current = activeDraft;
+  const acknowledgedRef = useRef(acknowledgedRevision);
+  acknowledgedRef.current = acknowledgedRevision;
+  // Send the newest change at a limited rate and flush outstanding changes at the buzzer.
   useEffect(() => {
-    if (!syncState || syncState.phase !== "question") return;
-    const q = syncState.questionIndex,
-      value = selectedAnswers[q];
-    if (value === undefined || acknowledgedQuestion === q) return;
-    let pending = false;
-    const send = async () => {
-      if (pending) return;
-      pending = true;
+    if (!syncState?.question || syncState.phase !== "question") return;
+    const { roundId, questionIndex, questionStartedAt = 0 } = syncState;
+    const deadline = questionStartedAt + syncState.question.timeSeconds * 1000;
+    let pendingRevision = -1;
+    let sentRevision = -1;
+    let sentAt = 0;
+    const send = async (final = false) => {
+      const answer = latestDraft.current;
+      const now = Date.now() + clockOffset.current;
+      if (
+        !answer ||
+        answer.key !== draftKey ||
+        answer.revision <= acknowledgedRef.current ||
+        answer.revision === pendingRevision ||
+        now < questionStartedAt ||
+        now > deadline + 1850 ||
+        (!final &&
+          sentRevision === answer.revision &&
+          Date.now() - sentAt < 3600)
+      )
+        return;
+      pendingRevision = answer.revision;
+      sentRevision = answer.revision;
+      sentAt = Date.now();
       try {
         await sendPlayerEvent(roomCode, "player:answer", {
           playerId,
-          questionIndex: q,
-          value,
-          answerIndex: typeof value === "number" ? value : -1,
-          roundId: syncState.roundId,
-          answeredAt: Date.now() + clockOffset.current,
+          questionIndex,
+          roundId,
+          value: answer.value,
+          revision: answer.revision,
+          answeredAt: answer.answeredAt,
         });
       } catch {
-        setSendError("Ponawiam wysłanie odpowiedzi…");
+        setSendError("Ponawiam zapis wyboru…");
       } finally {
-        pending = false;
+        if (pendingRevision === answer.revision) pendingRevision = -1;
       }
     };
-    void send();
-    const id = window.setInterval(
+    const interval = window.setInterval(
       () => void send(),
-      3000 + Math.random() * 500,
+      1650 + Math.random() * 500,
     );
-    return () => clearInterval(id);
+    const flush = window.setTimeout(
+      () => void send(true),
+      Math.max(0, deadline - Date.now() - clockOffset.current) +
+        Math.random() * 240,
+    );
+    return () => {
+      clearInterval(interval);
+      clearTimeout(flush);
+    };
   }, [
-    syncState?.roundId,
-    syncState?.questionIndex,
+    draftKey,
     syncState?.phase,
-    acknowledgedQuestion,
-    selectedAnswers,
+    syncState?.questionStartedAt,
+    syncState?.question?.timeSeconds,
     roomCode,
     playerId,
   ]);
@@ -226,26 +260,21 @@ export const MobilePlayer: React.FC<MobilePlayerProps> = ({ roomCode }) => {
     setJoined(true);
   };
 
-  const submitAnswer = (value: QuizAnswer) => {
-    if (
-      !connected ||
-      !syncState ||
-      syncState.phase !== "question" ||
-      Date.now() + clockOffset.current < (syncState.questionStartedAt ?? 0) ||
-      Date.now() + clockOffset.current >
-        (syncState.questionStartedAt ?? 0) +
-          (syncState.question?.timeSeconds ?? 0) * 1000
-    )
+  const changeAnswer = (value: QuizAnswer) => {
+    if (!syncState?.question || syncState.phase !== "question") return;
+    const now = Date.now() + clockOffset.current;
+    const start = syncState.questionStartedAt ?? 0;
+    if (now < start || now > start + syncState.question.timeSeconds * 1000)
       return;
-    const qIdx = syncState.questionIndex;
-    if (selectedAnswers[qIdx] !== undefined) return;
-
-    setSelectedAnswers((prev) => ({ ...prev, [qIdx]: value }));
+    const next = {
+      key: draftKey,
+      value,
+      revision: ++sequence.current,
+      answeredAt: now,
+    };
+    latestDraft.current = next;
+    setDraft(next);
   };
-
-  useEffect(() => {
-    setSelectedAnswers({});
-  }, [syncState?.roundId]);
 
   const myResult = syncState?.playerResults?.[playerId];
 
@@ -335,7 +364,7 @@ export const MobilePlayer: React.FC<MobilePlayerProps> = ({ roomCode }) => {
   // 2. Question Active
   if (syncState?.phase === "question" && syncState.question) {
     const qIdx = syncState.questionIndex;
-    const myChoice = selectedAnswers[qIdx];
+    const closed = timeLeft <= 0;
 
     return (
       <div className="min-h-screen flex flex-col bg-gradient-to-b from-[#1C0B0D] via-[#2A0F12] to-[#14231E] text-[#F4EAD6]">
@@ -356,7 +385,7 @@ export const MobilePlayer: React.FC<MobilePlayerProps> = ({ roomCode }) => {
             </p>
           </div>
 
-          {myChoice !== undefined || acknowledgedQuestion === qIdx ? (
+          {closed ? (
             <motion.div
               initial={{ scale: 0.85, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}
@@ -364,9 +393,11 @@ export const MobilePlayer: React.FC<MobilePlayerProps> = ({ roomCode }) => {
             >
               <Check className="h-14 w-14 text-[#E3BD78] mb-2" />
               <div className="font-display text-2xl font-extrabold text-[#F4EAD6]">
-                {acknowledgedQuestion === qIdx
-                  ? "ODPOWIEDŹ PRZYJĘTA"
-                  : "ZAPISUJĘ ODPOWIEDŹ…"}
+                {activeDraft && acknowledgedRevision >= activeDraft.revision
+                  ? "ODPOWIEDŹ ZAPISANA"
+                  : activeDraft
+                    ? "ZAPISUJĘ ODPOWIEDŹ…"
+                    : "KONIEC CZASU"}
               </div>
               <p className="mt-1 text-sm text-[#F4EAD6]/75">
                 {sendError ||
@@ -396,7 +427,7 @@ export const MobilePlayer: React.FC<MobilePlayerProps> = ({ roomCode }) => {
                   ? images[mediaKey]
                   : syncState.question.imageUrl,
               }}
-              onSubmit={submitAnswer}
+              onChange={changeAnswer}
               disabled={
                 !connected ||
                 timeLeft <= 0 ||

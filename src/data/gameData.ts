@@ -60,7 +60,7 @@ export const SLIDES: SlideItem[] = [
     badge: "KOMUNIKAT #2",
     title: "LEGENDARY!",
     highlight: "KALENDARZ ADWENTOWY",
-    body: "Jeśli w kalendarzu adwentowym wylosowałeś dzisiaj prezent z grupy Legendary — bierzesz dodatkowy prezent!",
+    body: "Jeśli w dzisiejszym kalendarzu adwentowym gry Daily Read wylosowałeś prezent z grupy Legendary, weź dodatkowy prezent!",
     durationSeconds: 30,
     art: "legendary",
     mood: "bordo",
@@ -253,56 +253,72 @@ export const DEFAULT_QUIZ_QUESTIONS: QuizQuestion[] = [
   },
   {
     ...base,
-    id: "order-evening",
+    id: "order-bible",
     kind: "order",
-    question: "Ułóż wydarzenia wieczoru od najwcześniejszego.",
-    items: ["Bingo Rush", "Jaka to melodia?", "Quiz + QR", "Rzucanie kostką"],
-    target: [0, 1, 2, 3],
-    answerLabel: "Bingo Rush → Jaka to melodia? → Quiz + QR → Rzucanie kostką",
+    question: "Ułóż projekty biblijne od najwcześniejszego do najpóźniejszego.",
+    items: [
+      "33 AD",
+      "Kazanie na Górze",
+      "Operacja: Gibraltar",
+      "Kim jesteś, Panie?",
+      "Służ Bogu – z całego swojego serca",
+      "Ladder to Heaven",
+    ],
+    target: [0, 1, 2, 3, 4, 5],
+    timeSeconds: 35,
   },
   {
     ...base,
-    id: "number-gifts",
+    id: "number-songs",
     kind: "number",
     question:
-      "Ile prezentów łącznie rozdajemy w quizie? TOP 3 po dwa, miejsca 4–10 po jednym.",
+      "Na oko: ile pieśni lub kolęd zaśpiewano dziś do tej pory na scenie? Liczą się tylko aranżacje z chórkiem lub solistami.",
     min: 0,
-    max: 40,
+    max: 20,
     step: 1,
-    unit: "prezentów",
-    target: 13,
-    tolerance: 15,
-    answerLabel: "13 prezentów: 3 × 2 + 7 × 1",
+    target: 5,
+    tolerance: 10,
+    answerLabel: "5 pieśni i kolęd",
   },
   {
     ...base,
-    id: "color-logo",
+    id: "color-juniors",
     kind: "color",
-    question: "Przywróć oryginalny kolor logo YouTube.",
-    target: "#FF0000",
-    answerLabel: "Czerwień YouTube · #FF0000",
+    question: "Jaki kolor ma litera J w logo Juniors?",
+    imageUrl: `${import.meta.env.BASE_URL}event/juniors-j.png`,
+    logoBackdrop: `${import.meta.env.BASE_URL}event/juniors-rest.png`,
+    target: "#ee603c",
+    answerLabel: "Koralowy pomarańcz",
   },
   {
     ...base,
-    id: "spot-star",
+    id: "spot-group",
     kind: "spot",
-    question: "Gdzie ukryła się mała gwiazdka? Wskaż jej środek.",
-    imageUrl: `${import.meta.env.BASE_URL}winter-village.svg`,
-    target: { x: 0.79, y: 0.22 },
-    tolerance: 0.3,
-    answerLabel: "Gwiazdka nad prawą chatką",
-  },
-  {
-    ...base,
-    id: "zoom-photo",
-    kind: "zoom",
-    question: "Co rozpoznajesz na tym fragmencie?",
-    imageUrl: `${import.meta.env.BASE_URL}winter-village.svg`,
-    acceptedAnswers: ["choinka", "drzewko", "drzewko świąteczne"],
-    answerLabel: "Choinka",
-    target: { x: 0.48, y: 0.64 },
+    question: "Znajdź Pawła Pilcha. Zaznacz środek jego twarzy.",
+    imageUrl: `${import.meta.env.BASE_URL}event/group.webp`,
+    target: { x: 0.5657, y: 0.2305 },
+    tolerance: 0.095,
+    answerLabel: "Paweł Pilch",
+    timeSeconds: 30,
   },
 ];
+
+const REPLACED_QUESTIONS: Record<string, string> = {
+  "order-evening": "order-bible",
+  "number-gifts": "number-songs",
+  "color-logo": "color-juniors",
+  "spot-star": "spot-group",
+};
+export function eventQuestions(questions: QuizQuestion[]): QuizQuestion[] {
+  return questions
+    .filter((q) => q.kind !== "zoom")
+    .map(
+      (q) =>
+        DEFAULT_QUIZ_QUESTIONS.find(
+          (next) => next.id === REPLACED_QUESTIONS[q.id],
+        ) ?? q,
+    );
+}
 
 export const DEFAULT_MELODY_TRACKS: MelodyTrack[] = [
   {

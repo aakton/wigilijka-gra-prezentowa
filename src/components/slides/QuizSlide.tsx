@@ -1,5 +1,6 @@
+import { ANSWER_WINDOW_MS } from "../../lib/roomTransport";
 import { QuestionVisual, GuessMap } from "../InteractiveQuestion";
-import { KIND_LABELS } from "../../lib/quiz";
+import { KIND_LABELS, distanceKm } from "../../lib/quiz";
 import React, { useEffect, useState } from "react";
 import { motion } from "framer-motion";
 import confetti from "canvas-confetti";
@@ -77,7 +78,7 @@ export const QuizSlide: React.FC<QuizSlideProps> = ({
         Math.ceil(currentQ.timeSeconds - Math.max(0, elapsed)),
       );
       setTimeLeft(rem);
-      if (elapsed >= currentQ.timeSeconds + 1.2) {
+      if (elapsed >= currentQ.timeSeconds + ANSWER_WINDOW_MS / 1000) {
         onShowReveal();
       }
     };
@@ -196,6 +197,21 @@ export const QuizSlide: React.FC<QuizSlideProps> = ({
   // Question / Reveal View
   if ((phase === "question" || phase === "reveal") && currentQ) {
     const isReveal = phase === "reveal";
+    const mapTarget = currentQ.target as { lat: number; lng: number };
+    const locations =
+      isReveal && currentQ.kind === "geo"
+        ? players
+            .flatMap((player) => {
+              const point = player.answers[questionIndex]?.value as
+                | { lat: number; lng: number }
+                | undefined;
+              return point
+                ? [{ ...player, point, km: distanceKm(point, mapTarget) }]
+                : [];
+            })
+            .sort((a, b) => a.km - b.km || a.joinOrder - b.joinOrder)
+        : [];
+    const nearest = locations[0];
     const progressPct =
       currentQ.timeSeconds > 0 ? (timeLeft / currentQ.timeSeconds) * 100 : 0;
 
@@ -275,15 +291,28 @@ export const QuizSlide: React.FC<QuizSlideProps> = ({
                   {currentQ.answerLabel}
                 </p>
                 {currentQ.kind === "geo" ? (
-                  <GuessMap
-                    key={currentQ.id}
-                    target={currentQ.target as { lat: number; lng: number }}
-                    guesses={
-                      players
-                        .map((p) => p.answers[questionIndex]?.value)
-                        .filter(Boolean) as { lat: number; lng: number }[]
-                    }
-                  />
+                  <>
+                    {nearest && (
+                      <p className="geo-winner">
+                        {nearest.avatar} Najbliżej:{" "}
+                        <strong>{nearest.name}</strong> ·{" "}
+                        {nearest.km.toLocaleString("pl-PL", {
+                          maximumFractionDigits: 1,
+                        })}{" "}
+                        km
+                      </p>
+                    )}
+                    <GuessMap
+                      key={currentQ.id}
+                      target={mapTarget}
+                      guesses={locations.map((entry) => entry.point)}
+                      nearest={nearest?.point}
+                    />
+                    <p className="geo-legend">
+                      ● Lokalizacja &nbsp; · &nbsp; ● {locations.length} wskazań
+                      &nbsp; · &nbsp; ● Najbliższe trafienie
+                    </p>
+                  </>
                 ) : (
                   <QuestionVisual q={currentQ} reveal />
                 )}

@@ -1,3 +1,4 @@
+import { PlaylistEditor } from "./PlaylistEditor";
 import { QuestionEditor } from "./QuestionEditor";
 import { validateQuestions } from "../lib/quiz";
 import React, { useEffect, useState, useRef } from "react";
@@ -16,6 +17,7 @@ import {
 import {
   DEFAULT_MELODY_TRACKS,
   DEFAULT_QUIZ_QUESTIONS,
+  eventQuestions,
   SLIDES,
 } from "../data/gameData";
 import {
@@ -32,7 +34,7 @@ import {
 } from "../types";
 import { StarGlyph } from "./CustomArt";
 
-type Tab = "tracks" | "quiz" | "slides";
+type Tab = "tracks" | "quiz" | "slides" | "music";
 
 export const OrganizerEditor: React.FC = () => {
   const baseline = useRef<CloudConfig | null>(null);
@@ -86,7 +88,7 @@ export const OrganizerEditor: React.FC = () => {
       if (cfg) {
         if (cfg.tracks && cfg.tracks.length > 0) setTracksState(cfg.tracks);
         if (cfg.questions && cfg.questions.length > 0)
-          setQuestionsState(cfg.questions);
+          setQuestionsState(eventQuestions(cfg.questions));
         if (cfg.slideOverrides) setSlideOverridesState(cfg.slideOverrides);
         if (cfg.earlyWinnerLimit)
           setEarlyWinnerLimitState(cfg.earlyWinnerLimit);
@@ -248,6 +250,14 @@ export const OrganizerEditor: React.FC = () => {
             }`}
           >
             <Music2 className="h-4 w-4" /> Utwory MP3 ({tracks.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setTab("music")}
+            aria-pressed={tab === "music"}
+            className={`rounded-lg border border-[#E3BD78]/40 px-4 py-2 font-bold ${tab === "music" ? "bg-[#E3BD78] text-[#241012]" : ""}`}
+          >
+            Muzyka w tle
           </button>
           <button
             onClick={() => setTab("quiz")}
@@ -441,6 +451,23 @@ export const OrganizerEditor: React.FC = () => {
             )}
 
             {/* Tab 2: Quiz Questions */}
+            {tab === "music" && (
+              <PlaylistEditor
+                overrides={slideOverrides}
+                baseline={baseline.current}
+                onSaved={(config) => {
+                  baseline.current = config;
+                  setSlideOverridesState(config.slideOverrides ?? {});
+                  setUpdatedAt(config.updatedAt);
+                  setDirty(
+                    (prev) =>
+                      new Set(
+                        [...prev].filter((field) => field !== "slideOverrides"),
+                      ),
+                  );
+                }}
+              />
+            )}
             {tab === "quiz" && (
               <QuestionEditor questions={questions} onChange={setQuestions} />
             )}

@@ -1,3 +1,4 @@
+export const ANSWER_WINDOW_MS = 2200;
 import { SUPABASE_PUBLISHABLE_KEY, SUPABASE_URL, supabase } from "./supabase";
 import type { SupabaseClient } from "@supabase/supabase-js";
 export const SNAPSHOT_INTERVAL_MS = 2200;

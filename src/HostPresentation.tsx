@@ -1,7 +1,9 @@
+import { BackgroundMusic } from "./components/BackgroundMusic";
 import {
   createInputChannel,
   SnapshotPublisher,
   QUESTION_PREPARATION_MS,
+  ANSWER_WINDOW_MS,
 } from "./lib/roomTransport";
 import {
   PresentationContext,
@@ -10,7 +12,12 @@ import {
   SETTINGS_SLIDE_ID,
   slideMotion,
 } from "./lib/presentation";
-import { publicQuestion, scoreAnswer, wireAnswer } from "./lib/quiz";
+import {
+  publicQuestion,
+  scoreAnswer,
+  wireAnswer,
+  roundPoints,
+} from "./lib/quiz";
 import React, {
   useCallback,
   useEffect,
@@ -35,6 +42,7 @@ import { RealtimeChannel } from "@supabase/supabase-js";
 import {
   DEFAULT_MELODY_TRACKS,
   DEFAULT_QUIZ_QUESTIONS,
+  eventQuestions,
   SLIDES,
 } from "./data/gameData";
 
@@ -132,6 +140,8 @@ const HostPresentation: React.FC = () => {
   };
   const [subStep, setSubStep] = useState(0);
   const [blackout, setBlackout] = useState(false);
+  const [speechQuiet, setSpeechQuiet] = useState(false);
+  const [melodyPlaying, setMelodyPlaying] = useState(false);
   const [muted, setMuted] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
 
@@ -160,7 +170,8 @@ const HostPresentation: React.FC = () => {
     if (saved) {
       try {
         const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+        if (Array.isArray(parsed) && parsed.length > 0)
+          return eventQuestions(parsed);
       } catch {
         // fallback
       }
@@ -216,10 +227,10 @@ const HostPresentation: React.FC = () => {
         cfg.questions.length > 0 &&
         stateRef.current.quizPhase === "lobby"
       ) {
-        setQuestions(cfg.questions);
+        setQuestions(eventQuestions(cfg.questions));
         localStorage.setItem(
           "wigilijka-quiz-questions",
-          JSON.stringify(cfg.questions),
+          JSON.stringify(eventQuestions(cfg.questions)),
         );
       }
       if (cfg.tracks && cfg.tracks.length > 0) {
@@ -305,6 +316,7 @@ const HostPresentation: React.FC = () => {
         answeredQuestionIndex: p.answers[s.questionIndex]
           ? s.questionIndex
           : undefined,
+        answerRevision: p.answers[s.questionIndex]?.revision,
         joinOrder: p.joinOrder,
         isEarlyWinner: p.isEarlyWinner,
         score: p.score,
@@ -416,50 +428,59 @@ const HostPresentation: React.FC = () => {
       const ans = payload as {
         playerId: string;
         questionIndex: number;
-        answerIndex: number;
-        value?: QuizAnswer;
-        roundId?: number;
-        answeredAt: number;
+        value: QuizAnswer;
+        roundId: number;
+        revision?: number;
+        answeredAt?: number;
       };
-      const s = stateRef.current;
+      const current = stateRef.current;
+      const question = current.questions[current.questionIndex];
+      const now = Date.now();
       if (
-        s.quizPhase !== "question" ||
-        ans.questionIndex !== s.questionIndex ||
-        ans.roundId !== s.roundId
+        !ans ||
+        !question ||
+        current.quizPhase !== "question" ||
+        ans.roundId !== current.roundId ||
+        ans.questionIndex !== current.questionIndex ||
+        now < current.questionStartedAt ||
+        now >
+          current.questionStartedAt +
+            question.timeSeconds * 1000 +
+            ANSWER_WINDOW_MS
       )
         return;
-      const q = s.questions[s.questionIndex];
-      if (
-        !q ||
-        Date.now() < s.questionStartedAt ||
-        Date.now() > s.questionStartedAt + (q.timeSeconds * 1000 + 1200)
-      )
-        return;
-      const value = wireAnswer(q, ans.value ?? ans.answerIndex);
-      const points = scoreAnswer(q, value);
-      if (points === null) return;
-
-      setPlayers((prev) =>
-        prev.map((p) => {
-          if (p.id !== ans.playerId) return p;
-          if (p.answers[ans.questionIndex] !== undefined) return p;
-
-          const correct = points >= 800;
-
+      const revision = ans.revision ?? 0;
+      if (!Number.isSafeInteger(revision) || revision < 0) return;
+      const value = wireAnswer(question, ans.value);
+      const accuracy = scoreAnswer(question, value);
+      if (accuracy === null) return;
+      const selectedAt =
+        typeof ans.answeredAt === "number" && Number.isFinite(ans.answeredAt)
+          ? Math.max(current.questionStartedAt, Math.min(now, ans.answeredAt))
+          : now;
+      const points = roundPoints(
+        question,
+        accuracy,
+        selectedAt - current.questionStartedAt,
+      );
+      setPlayers((players) =>
+        players.map((player) => {
+          if (
+            player.id !== ans.playerId ||
+            (player.answers[ans.questionIndex]?.revision ?? -1) >= revision
+          )
+            return player;
           return {
-            ...p,
-            score: p.score + points,
-            streak: correct ? p.streak + 1 : 0,
-            lastCorrect: correct,
-            lastPoints: points,
+            ...player,
             answers: {
-              ...p.answers,
+              ...player.answers,
               [ans.questionIndex]: {
-                option: ans.answerIndex,
+                option: typeof value === "number" ? value : -1,
                 value,
                 points,
-                correct,
-                answeredAt: ans.answeredAt,
+                correct: points >= 800,
+                answeredAt: selectedAt,
+                revision,
               },
             },
           };
@@ -507,21 +528,26 @@ const HostPresentation: React.FC = () => {
     sound.playTimerStart();
   }, []);
 
+  const revealedRound = useRef("");
   const handleShowReveal = useCallback(() => {
-    setPlayers((prev) =>
-      prev.map((p) =>
-        p.answers[stateRef.current.questionIndex]
-          ? p
-          : { ...p, lastCorrect: false, lastPoints: 0 },
-      ),
+    const { roundId, questionIndex, quizPhase } = stateRef.current;
+    const key = `${roundId}-${questionIndex}`;
+    if (quizPhase !== "question" || revealedRound.current === key) return;
+    revealedRound.current = key;
+    setPlayers((players) =>
+      players.map((player) => {
+        const answer = player.answers[questionIndex];
+        return {
+          ...player,
+          score: player.score + (answer?.points ?? 0),
+          streak: answer?.correct ? player.streak + 1 : 0,
+          lastCorrect: answer?.correct ?? false,
+          lastPoints: answer?.points ?? 0,
+        };
+      }),
     );
-    setQuizPhase((prev) => {
-      if (prev === "question") {
-        sound.playTimerEnd();
-        return "reveal";
-      }
-      return prev;
-    });
+    sound.playTimerEnd();
+    setQuizPhase("reveal");
   }, []);
 
   const handleNextQuestion = useCallback(() => {
@@ -594,10 +620,7 @@ const HostPresentation: React.FC = () => {
         handleStartQuiz();
         return;
       }
-      if (quizPhase === "question") {
-        handleShowReveal();
-        return;
-      }
+      if (quizPhase === "question") return;
       if (quizPhase === "reveal") {
         handleNextQuestion();
         return;
@@ -679,6 +702,10 @@ const HostPresentation: React.FC = () => {
         return;
       }
 
+      if (e.key.toLowerCase() === "v") {
+        setSpeechQuiet((quiet) => !quiet);
+        return;
+      }
       if (e.key.toLowerCase() === "m") {
         e.preventDefault();
         setMenuOpen((open) => !open);
@@ -770,6 +797,23 @@ const HostPresentation: React.FC = () => {
         className={`presentation ${rehearsal ? "presentation-rehearsal" : "presentation-live"} ${controlsVisible ? "controls-open" : ""} relative flex h-screen w-screen flex-col overflow-hidden select-none`}
       >
         <LedBackground mood={activeSlide.mood} blackout={blackout} />
+        <BackgroundMusic
+          overrides={slideOverrides}
+          playlist={activeSlide.kind === "intro" ? "waiting" : "game"}
+          volume={
+            muted ||
+            blackout ||
+            (activeSlide.kind === "jaka_to_melodia" &&
+              subStep === 1 &&
+              melodyPlaying)
+              ? 0
+              : speechQuiet ||
+                  activeSlide.kind === "komunikat" ||
+                  activeSlide.kind === "rules"
+                ? 0.12
+                : 0.36
+          }
+        />
 
         {/* Live Cloud Sync Toast */}
         {cloudToast && controlsVisible && (
@@ -817,6 +861,7 @@ const HostPresentation: React.FC = () => {
                 <MelodySlide
                   subStep={subStep}
                   tracks={tracks}
+                  onPlaybackChange={setMelodyPlaying}
                   onAdvanceReady={(fn) => {
                     melodyAdvanceRef.current = fn;
                   }}
@@ -880,7 +925,7 @@ const HostPresentation: React.FC = () => {
             </p>
             <p>
               ← / → lub pilot: slajdy · M: menu · G: plan · F: pełny ekran · U:
-              dźwięk · B: wygaszenie
+              dźwięk · V: ścisz tło na mowę · B: wygaszenie
             </p>
             <p>
               Bingo: P pauza, W zwycięzca · Melodia: P odtwarzanie MP3, O

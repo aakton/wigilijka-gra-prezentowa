@@ -7,11 +7,11 @@ export interface PresentationSettings {
   diceIntervalSeconds: number;
 }
 export const DEFAULT_PRESENTATION_SETTINGS: PresentationSettings = {
-  bingoIntervalMs: 2500,
+  bingoIntervalMs: 2000,
   bingoMaxNumber: 75,
   diceDynamic: true,
   diceAuto: true,
-  diceIntervalSeconds: 12,
+  diceIntervalSeconds: 20,
 };
 export const SETTINGS_SLIDE_ID = "__presentation_settings";
 export function parsePresentationSettings(raw?: string): PresentationSettings {
@@ -22,7 +22,7 @@ export function parsePresentationSettings(raw?: string): PresentationSettings {
         p.bingoIntervalMs,
       )
         ? p.bingoIntervalMs
-        : 2500,
+        : 2000,
       bingoMaxNumber: p.bingoMaxNumber === 90 ? 90 : 75,
       diceDynamic: typeof p.diceDynamic === "boolean" ? p.diceDynamic : true,
       diceAuto: typeof p.diceAuto === "boolean" ? p.diceAuto : true,
@@ -30,7 +30,7 @@ export function parsePresentationSettings(raw?: string): PresentationSettings {
         typeof p.diceIntervalSeconds === "number" &&
         Number.isFinite(p.diceIntervalSeconds)
           ? Math.min(60, Math.max(3, p.diceIntervalSeconds))
-          : 12,
+          : 20,
     };
   } catch {
     return { ...DEFAULT_PRESENTATION_SETTINGS };

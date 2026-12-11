@@ -20,6 +20,7 @@ interface MelodySlideProps {
   tracks: MelodyTrack[];
   onNextStep: () => void;
   onOpenTrackManager: () => void;
+  onPlaybackChange: (playing: boolean) => void;
   onAdvanceReady: (fn: () => boolean) => void;
 }
 
@@ -28,6 +29,7 @@ export const MelodySlide: React.FC<MelodySlideProps> = ({
   tracks,
   onNextStep,
   onOpenTrackManager,
+  onPlaybackChange,
   onAdvanceReady,
 }) => {
   const { shortcutsEnabled } = usePresentation();
@@ -37,6 +39,12 @@ export const MelodySlide: React.FC<MelodySlideProps> = ({
   const [playingAudio, setPlayingAudio] = useState(false);
   const audioRef = useRef<HTMLAudioElement | null>(null);
 
+  useEffect(() => {
+    onPlaybackChange(
+      playingAudio || (subStep === 1 && !tracks[roundIdx]?.audioUrl),
+    );
+    return () => onPlaybackChange(false);
+  }, [playingAudio, onPlaybackChange, subStep, tracks, roundIdx]);
   const currentTrack = tracks[roundIdx] ?? tracks[0];
 
   // Stop audio on unmount or slide change
@@ -79,7 +87,15 @@ export const MelodySlide: React.FC<MelodySlideProps> = ({
       setPlayingAudio(false);
     } else {
       if (audio.currentTime < 0.5 && currentTrack.startMode === "Od środka") {
-        audio.currentTime = currentTrack.startSeconds || 35;
+        const seek = () => {
+          const start = currentTrack.startSeconds || 35;
+          audio.currentTime =
+            Number.isFinite(audio.duration) && start >= audio.duration
+              ? 0
+              : start;
+        };
+        if (audio.readyState > 0) seek();
+        else audio.addEventListener("loadedmetadata", seek, { once: true });
       }
       audio
         .play()

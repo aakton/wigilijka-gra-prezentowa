@@ -418,3 +418,141 @@ figcaption {
     padding-bottom: 28px;
   }
 }
+.juniors-logo {
+  width: min(100%, 520px);
+  aspect-ratio: 633/231;
+  position: relative;
+  margin: 0 auto;
+  background: #f7f2eb;
+  border-radius: 20px;
+  overflow: hidden;
+  padding: 0;
+}
+.juniors-logo img,
+.juniors-logo > div {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  mask-size: 100% 100%;
+  mask-repeat: no-repeat;
+  border-radius: 0;
+}
+.palette-label {
+  display: grid;
+  gap: 8px;
+  font-weight: 700;
+  color: #e3bd78;
+}
+.answer-control .palette-label input[type="range"] {
+  appearance: none;
+  height: 26px;
+  margin: 6px 0;
+  border-radius: 99px;
+  border: 1px solid #e3bd78aa;
+  touch-action: pan-y;
+}
+.hue-range {
+  background: linear-gradient(90deg, red, #ff0, #0f0, #0ff, #00f, #f0f, red);
+}
+.palette-label input::-webkit-slider-thumb {
+  appearance: none;
+  width: 24px;
+  height: 32px;
+  border-radius: 9px;
+  background: #f4ead6;
+  border: 3px solid #2a0f12;
+}
+.palette-label input::-moz-range-thumb {
+  width: 20px;
+  height: 25px;
+  border-radius: 9px;
+  background: #f4ead6;
+  border: 3px solid #2a0f12;
+}
+.sortable-quiz {
+  display: grid;
+  gap: 8px;
+  padding: 0;
+  list-style: none;
+}
+.sortable-quiz li {
+  touch-action: none;
+  cursor: grab;
+}
+.sortable-quiz li:active {
+  cursor: grabbing;
+}
+.sortable-quiz li > b {
+  color: #e3bd78;
+}
+.sortable-quiz li button {
+  flex: none;
+}
+.spot-stage-photo {
+  position: relative;
+  width: fit-content;
+  margin: auto;
+}
+.face-target {
+  position: absolute;
+  border: 3px solid #e3bd78;
+  box-shadow: 0 0 0 3px #241012;
+  width: 4%;
+  aspect-ratio: 1;
+  border-radius: 100%;
+  transform: translate(-50%, -50%);
+}
+.announcement-card .legendary-gift {
+  height: clamp(112px, 24vh, 215px);
+  width: auto;
+  object-fit: contain;
+  filter: drop-shadow(0 8px 24px #e3bd7844);
+}
+@media (min-width: 960px) {
+  .timeline-preview {
+    max-width: 1460px;
+  }
+  .timeline-preview > div {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .timeline-preview span {
+    display: grid;
+    place-items: center;
+    min-height: 112px;
+    padding: 14px 10px;
+    text-align: center;
+    font-size: clamp(16px, 1.65vw, 27px);
+  }
+}
+.guess-map.guess-map-reveal {
+  height: clamp(250px, 46vh, 650px);
+  width: min(100%, 1500px);
+  margin: 8px auto 0;
+}
+.geo-winner {
+  color: #f4ead6;
+  font-size: clamp(17px, 2.1vw, 30px);
+  margin: 3px 0;
+}
+.geo-legend {
+  color: #f4ead6;
+  padding-top: 5px;
+  font-size: 12px;
+}
+.music-unlock {
+  position: absolute;
+  left: 50%;
+  bottom: 4%;
+  transform: translateX(-50%);
+  z-index: 20;
+  border: 1px solid #e3bd78;
+  background: #2a0f12;
+  color: #f4ead6;
+  border-radius: 20px;
+  padding: 8px 18px;
+  font-weight: 700;
+}
