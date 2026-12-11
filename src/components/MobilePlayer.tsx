@@ -364,7 +364,11 @@ export const MobilePlayer: React.FC<MobilePlayerProps> = ({ roomCode }) => {
   // 2. Question Active
   if (syncState?.phase === "question" && syncState.question) {
     const qIdx = syncState.questionIndex;
-    const closed = timeLeft <= 0;
+    const currentTime = Date.now() + clockOffset.current;
+    const startTime = syncState.questionStartedAt ?? 0;
+    const isPreparing = currentTime < startTime;
+    const closed =
+      currentTime >= startTime + syncState.question.timeSeconds * 1000;
 
     return (
       <div className="min-h-screen flex flex-col bg-gradient-to-b from-[#1C0B0D] via-[#2A0F12] to-[#14231E] text-[#F4EAD6]">
@@ -375,7 +379,7 @@ export const MobilePlayer: React.FC<MobilePlayerProps> = ({ roomCode }) => {
               PYTANIE {qIdx + 1}/{syncState.totalQuestions}
             </span>
             <span className="font-mono-num text-2xl font-extrabold text-[#E3BD78]">
-              {timeLeft}s
+              {isPreparing ? "Gotowi?" : `${timeLeft}s`}
             </span>
           </div>
 
@@ -428,11 +432,7 @@ export const MobilePlayer: React.FC<MobilePlayerProps> = ({ roomCode }) => {
                   : syncState.question.imageUrl,
               }}
               onChange={changeAnswer}
-              disabled={
-                !connected ||
-                timeLeft <= 0 ||
-                timeLeft > syncState.question.timeSeconds
-              }
+              disabled={isPreparing || closed}
             />
           )}
         </div>

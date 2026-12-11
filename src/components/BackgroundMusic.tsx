@@ -42,14 +42,15 @@ export function BackgroundMusic({
   };
 
   useEffect(() => {
-    if (!url || unlocked) return;
+    if (unlocked && !needsGesture) return;
     const onGesture = (event: Event) => {
       if (
         event.target instanceof HTMLInputElement ||
         event.target instanceof HTMLSelectElement
       )
         return;
-      start();
+      if (url) start();
+      else setUnlocked(true);
     };
     document.addEventListener("keydown", onGesture);
     document.addEventListener("pointerdown", onGesture);
@@ -57,7 +58,7 @@ export function BackgroundMusic({
       document.removeEventListener("keydown", onGesture);
       document.removeEventListener("pointerdown", onGesture);
     };
-  }, [url, unlocked]);
+  }, [url, unlocked, needsGesture]);
 
   useEffect(() => {
     if (unlocked && url) start();

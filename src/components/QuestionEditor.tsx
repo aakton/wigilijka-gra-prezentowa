@@ -3,6 +3,10 @@ import { QuizQuestion, QuestionKind } from "../types";
 import { DEFAULT_QUIZ_QUESTIONS } from "../data/gameData";
 import { KIND_LABELS } from "../lib/quiz";
 import { importQuestionImage } from "../lib/images";
+const activeKinds = Object.entries(KIND_LABELS).filter(
+  ([kind]) => kind !== "zoom",
+);
+
 export function QuestionEditor({
   questions,
   onChange,
@@ -19,9 +23,9 @@ export function QuestionEditor({
   return (
     <div className="question-editor">
       <p>
-        Do 1000 punktów za dokładność. Odpowiedź zatwierdza się raz. Zapisz
-        zmiany w chmurze, aby udostępnić je prowadzącemu. Dodane obrazy zapisują
-        się razem z pytaniami.
+        Do 1000 punktów za dokładność. Ostatnia odpowiedź zapisuje się po
+        czasie. Zapisz zmiany w chmurze, aby udostępnić je prowadzącemu. Dodane
+        obrazy zapisują się razem z pytaniami.
       </p>
       {questions.map((q, i) => (
         <article key={q.id}>
@@ -35,7 +39,7 @@ export function QuestionEditor({
                 }
               >
                 {!q.kind && <option value="">Starsze pytanie ABCD</option>}
-                {Object.entries(KIND_LABELS).map(([v, l]) => (
+                {activeKinds.map(([v, l]) => (
                   <option key={v} value={v}>
                     {l}
                   </option>
@@ -81,6 +85,7 @@ export function QuestionEditor({
                   onChange={(e) =>
                     patch(i, {
                       imageUrl: e.target.value,
+                      logoBackdrop: undefined,
                       imageCredit: undefined,
                       imageSource: undefined,
                     })
@@ -297,7 +302,7 @@ export function QuestionEditor({
         </article>
       ))}
       <div className="editor-actions">
-        {Object.entries(KIND_LABELS).map(([k, l]) => (
+        {activeKinds.map(([k, l]) => (
           <button
             key={k}
             onClick={() => onChange([...questions, preset(k as QuestionKind)])}

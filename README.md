@@ -13,7 +13,7 @@ Quiz ma pięć edytowalnych rund. Ostatnie zaznaczenie, kolejność albo wpisana
 
 Panel współorganizatora pozwala dodawać MP3 (maks. 25 MB), pytania oraz komunikaty. Przesłane MP3 są przechowywane w Supabase, a pytania i komunikaty w wspólnej konfiguracji. Obrazy PNG/JPG/WebP (maks. 10 MB przed kompresją) są zmniejszane i zapisywane z konfiguracją. Własne logo do kolorowania powinno mieć przezroczyste tło. Po edycji kliknij „Zapisz wszystko w chmurze”. Nie edytujcie równocześnie tych samych pól; ostatni zapis zastępuje wcześniejszy. Przed edycją na drugim urządzeniu użyj „Odśwież”.
 
-Zmiany pytań podczas quizu są wczytywane po jego zresetowaniu. Przykładowe rundy można dowolnie podmienić, zmienić ich kolejność albo usunąć. W rundzie chronologii wpisz elementy w poprawnej kolejności; telefon pokaże je w innej kolejności. 
+Zmiany pytań podczas quizu są wczytywane po jego zresetowaniu. Przykładowe rundy można dowolnie podmienić, zmienić ich kolejność albo usunąć. W rundzie chronologii wpisz elementy w poprawnej kolejności; telefon pokaże je w innej kolejności.
 
 ## Uruchomienie lokalne i publikacja
 
