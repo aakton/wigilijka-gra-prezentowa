@@ -7,7 +7,7 @@
 
 ## Prowadzenie
 
-Otwórz ekran na komputerze podłączonym do dużego ekranu. `M` pokazuje i ukrywa menu, `G` otwiera plan i edytory; strzałka w prawo przechodzi dalej lub odsłania odpowiedź. `F` włącza pełny ekran, `U` wycisza efekty. Przeglądarka prowadzącego musi pozostać otwarta podczas gry — to ona prowadzi pokój i liczy punkty.
+Otwórz ekran na komputerze podłączonym do dużego ekranu. `M` pokazuje i ukrywa menu, `G` otwiera plan i edytory; pilot lub strzałka w prawo może zakończyć odliczanie w quizie i komunikacie. W quizie gra doliczy odpowiedzi wybrane przed skróceniem czasu, a kolejne naciśnięcie po odsłonięciu wyniku otworzy następne pytanie. `F` włącza pełny ekran, `U` wycisza tło. Przeglądarka prowadzącego musi pozostać otwarta podczas gry — to ona prowadzi pokój i liczy punkty.
 
 Quiz ma pięć edytowalnych rund. Ostatnie zaznaczenie, kolejność albo wpisana wartość zapisuje się po upływie czasu. GeoGuessr pokazuje wszystkie wskazania oraz najbliższe trafienie. Chronologię układa się przeciągając kafelki, a w logo Juniors odtwarza się kolor litery J. W rundzie ze zdjęciem grupowym maksymalnie 25% punktów zależy od szybkości ostatniego wskazania, pozostała część od celności.
 
@@ -66,4 +66,4 @@ Rozpocznij quiz i przechodź dalej dopiero po komunikacie `ACK round=... 100/100
 
 Testy punktacji sześciu typów, niepoprawnych danych, kodów QR, kierunków animacji i grupowania aktualizacji są uruchamiane przez `npm test` oraz przed publikacją w GitHub Actions. Sprawdzono rzeczywisty zapis/odczyt konfiguracji i pliku audio oraz ustawienia odczytane w drugiej karcie. Przegląd slajdów obejmuje widok projektora 1280 × 720, brak widocznych przycisków w pokazie, bingo, melodię z wizualizerem, komunikaty, kostkę i finał.
 
-W panelu **Muzyka w tle** jest miejsce na pięć MP3 na ekran oczekiwania i piętnaście na grę. Pierwsze kliknięcie lub naciśnięcie klawisza pozwala przeglądarce zacząć grać. Muzyka zapętla się, ścisza przy zasadach i komunikatach oraz podczas zapowiedzi po naciśnięciu `V`. Gdy odtwarzana jest zagadka muzyczna, tło jest wyciszane. Efekty pochodzą z [Kenney Interface Sounds](https://kenney.nl/assets/interface-sounds), licencja CC0.
+W panelu **Muzyka w tle** jest miejsce na pięć MP3 na ekran oczekiwania i piętnaście na grę. Pierwsze kliknięcie lub naciśnięcie klawisza pozwala przeglądarce zacząć grać. Muzyka zapętla się, ścisza przy zasadach i komunikatach oraz podczas zapowiedzi po naciśnięciu `V`. Gdy odtwarzana jest zagadka muzyczna, tło jest wyciszane.

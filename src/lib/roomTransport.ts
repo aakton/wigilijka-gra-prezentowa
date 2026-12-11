@@ -2,6 +2,7 @@ export const ANSWER_WINDOW_MS = 2200;
 import { SUPABASE_PUBLISHABLE_KEY, SUPABASE_URL, supabase } from "./supabase";
 import type { SupabaseClient } from "@supabase/supabase-js";
 export const SNAPSHOT_INTERVAL_MS = 2200;
+export const SKIP_ANSWER_WINDOW_MS = SNAPSHOT_INTERVAL_MS + ANSWER_WINDOW_MS;
 export const QUESTION_PREPARATION_MS = 2700;
 export const roomTopic = (room: string) =>
   `wigilijka-gra-${room.toUpperCase()}`;

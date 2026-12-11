@@ -5,16 +5,17 @@ import confetti from "canvas-confetti";
 import { Pause, Play, RotateCcw } from "lucide-react";
 import { SlideItem } from "../../types";
 import { KomunikatIllustration } from "../CustomArt";
-import { sound } from "../../lib/sound";
 
 interface KomunikatSlideProps {
   slide: SlideItem;
   autoStart?: boolean;
+  registerAdvance: (advance: () => boolean) => void;
 }
 
 export const KomunikatSlide: React.FC<KomunikatSlideProps> = ({
   slide,
   autoStart = true,
+  registerAdvance,
 }) => {
   const { shortcutsEnabled } = usePresentation();
   const total = slide.durationSeconds ?? 30;
@@ -22,14 +23,22 @@ export const KomunikatSlide: React.FC<KomunikatSlideProps> = ({
   const [running, setRunning] = useState(autoStart);
   const [finished, setFinished] = useState(false);
 
+  useEffect(() => {
+    registerAdvance(() => {
+      if (finished || secondsLeft <= 0) return false;
+      setSecondsLeft(0);
+      setRunning(false);
+      setFinished(true);
+      return true;
+    });
+    return () => registerAdvance(() => false);
+  }, [registerAdvance, secondsLeft, finished]);
+
   // Reset when slide changes
   useEffect(() => {
     setSecondsLeft(total);
     setRunning(autoStart);
     setFinished(false);
-    if (autoStart) {
-      sound.playTimerStart();
-    }
   }, [slide.id, total, autoStart]);
 
   useEffect(() => {
@@ -41,7 +50,6 @@ export const KomunikatSlide: React.FC<KomunikatSlideProps> = ({
           clearInterval(timer);
           setRunning(false);
           setFinished(true);
-          sound.playTimerEnd();
           confetti({
             particleCount: 55,
             spread: 70,
@@ -49,9 +57,6 @@ export const KomunikatSlide: React.FC<KomunikatSlideProps> = ({
             colors: ["#E3BD78", "#F4EAD6", "#B8452F", "#1F4A3A"],
           });
           return 0;
-        }
-        if (prev <= 6) {
-          sound.playCountdownTick();
         }
         return prev - 1;
       });
@@ -166,7 +171,6 @@ export const KomunikatSlide: React.FC<KomunikatSlideProps> = ({
                   setSecondsLeft(total);
                   setFinished(false);
                   setRunning(true);
-                  sound.playTimerStart();
                 }}
                 title="Resetuj czas (klawisz R)"
                 className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#E3BD78]/40 bg-[#4A1D1F]/80 text-[#F4EAD6] hover:bg-[#E3BD78] hover:text-[#241012] transition"
@@ -186,7 +190,7 @@ export const KomunikatSlide: React.FC<KomunikatSlideProps> = ({
                     : "text-[#F4EAD6]"
               }`}
             >
-              {finished ? "CZAS! 🔔" : timeStr}
+              {finished ? "CZAS!" : timeStr}
             </motion.div>
 
             <span className="text-xs font-bold uppercase tracking-widest text-[#F4EAD6]/50">

@@ -1,18 +1,16 @@
-import React, { useEffect } from 'react';
-import { motion } from 'framer-motion';
-import confetti from 'canvas-confetti';
-import { GiftBoxArt, StarGlyph } from '../CustomArt';
-import { sound } from '../../lib/sound';
+import React, { useEffect } from "react";
+import { motion } from "framer-motion";
+import confetti from "canvas-confetti";
+import { GiftBoxArt, StarGlyph } from "../CustomArt";
 
 export const FinaleSlide: React.FC = () => {
   useEffect(() => {
-    sound.playFanfare();
     const t = window.setTimeout(() => {
       confetti({
         particleCount: 120,
         spread: 110,
         origin: { y: 0.55 },
-        colors: ['#E3BD78', '#F4EAD6', '#B8452F', '#1F4A3A'],
+        colors: ["#E3BD78", "#F4EAD6", "#B8452F", "#1F4A3A"],
       });
     }, 300);
     return () => clearTimeout(t);
@@ -23,7 +21,7 @@ export const FinaleSlide: React.FC = () => {
       <motion.div
         initial={{ scale: 0.6, opacity: 0 }}
         animate={{ scale: 1, opacity: 1 }}
-        transition={{ type: 'spring', stiffness: 150 }}
+        transition={{ type: "spring", stiffness: 150 }}
         className="mb-4"
       >
         <StarGlyph className="h-24 w-24 animate-pulse-glow mx-auto" />

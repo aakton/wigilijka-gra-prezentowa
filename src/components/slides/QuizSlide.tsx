@@ -1,4 +1,3 @@
-import { ANSWER_WINDOW_MS } from "../../lib/roomTransport";
 import { QuestionVisual, GuessMap } from "../InteractiveQuestion";
 import { KIND_LABELS, distanceKm } from "../../lib/quiz";
 import React, { useEffect, useState } from "react";
@@ -16,7 +15,6 @@ import {
   Users,
 } from "lucide-react";
 import { Player, QuizPhase, QuizQuestion } from "../../types";
-import { sound } from "../../lib/sound";
 
 interface QuizSlideProps {
   questions: QuizQuestion[];
@@ -27,7 +25,8 @@ interface QuizSlideProps {
   joinUrl: string;
   roomCode: string;
   onStartQuiz: () => void;
-  onShowReveal: () => void;
+  questionSkippedAt?: number;
+  onSkipTime: () => void;
   onNextQuestion: () => void;
   onResetQuiz: () => void;
   onOpenEditor: () => void;
@@ -50,7 +49,8 @@ export const QuizSlide: React.FC<QuizSlideProps> = ({
   joinUrl,
   roomCode,
   onStartQuiz,
-  onShowReveal,
+  questionSkippedAt,
+  onSkipTime,
   onNextQuestion,
   onResetQuiz,
   onOpenEditor,
@@ -77,21 +77,17 @@ export const QuizSlide: React.FC<QuizSlideProps> = ({
         0,
         Math.ceil(currentQ.timeSeconds - Math.max(0, elapsed)),
       );
-      setTimeLeft(rem);
-      if (elapsed >= currentQ.timeSeconds + ANSWER_WINDOW_MS / 1000) {
-        onShowReveal();
-      }
+      setTimeLeft(questionSkippedAt === undefined ? rem : 0);
     };
 
     update();
     const id = window.setInterval(update, 200);
     return () => clearInterval(id);
-  }, [phase, currentQ, questionStartedAt, onShowReveal]);
+  }, [phase, currentQ, questionStartedAt, questionSkippedAt]);
 
   // Trigger confetti on podium
   useEffect(() => {
     if (phase === "podium") {
-      sound.playFanfare();
       confetti({
         particleCount: 110,
         spread: 95,
@@ -235,15 +231,25 @@ export const QuizSlide: React.FC<QuizSlideProps> = ({
               {players.length}
             </div>
             {!isReveal ? (
-              <div
-                className={`flex h-14 w-14 items-center justify-center rounded-2xl font-mono-num text-3xl font-extrabold border-2 ${
-                  timeLeft <= 3
-                    ? "bg-[#B8452F] border-[#F4EAD6] text-[#F4EAD6] animate-bounce"
-                    : "bg-[#2A0F12] border-[#E3BD78] text-[#E3BD78]"
-                }`}
-              >
-                {timeLeft}
-              </div>
+              <>
+                <button
+                  type="button"
+                  onClick={onSkipTime}
+                  disabled={timeLeft <= 0}
+                  className="rounded-xl border border-[#E3BD78]/40 bg-[#2A0F12] px-4 py-2 text-sm font-bold disabled:opacity-40"
+                >
+                  Zakończ czas
+                </button>
+                <div
+                  className={`flex h-14 w-14 items-center justify-center rounded-2xl font-mono-num text-3xl font-extrabold border-2 ${
+                    timeLeft <= 3
+                      ? "bg-[#B8452F] border-[#F4EAD6] text-[#F4EAD6] animate-bounce"
+                      : "bg-[#2A0F12] border-[#E3BD78] text-[#E3BD78]"
+                  }`}
+                >
+                  {timeLeft > 0 ? timeLeft : "0"}
+                </div>
+              </>
             ) : (
               <button
                 onClick={onNextQuestion}

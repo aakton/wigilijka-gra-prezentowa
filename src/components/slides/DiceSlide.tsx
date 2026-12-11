@@ -3,7 +3,6 @@ import React, { useEffect, useState } from "react";
 import { motion } from "framer-motion";
 import confetti from "canvas-confetti";
 import { Dices, Pause, Play, RefreshCw } from "lucide-react";
-import { sound } from "../../lib/sound";
 
 interface DiceSlideProps {
   subStep: number; // 0 = splash, 1 = interactive dice arena
@@ -60,7 +59,6 @@ export const DiceSlide: React.FC<DiceSlideProps> = ({
   const rollDice = () => {
     if (rolling) return;
     setRolling(true);
-    sound.playDiceRoll();
 
     let ticks = 0;
     const interval = window.setInterval(() => {

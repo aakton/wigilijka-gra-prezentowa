@@ -212,3 +212,12 @@ export function roundPoints(
     1 - Math.min(1, Math.max(0, elapsedMs / (question.timeSeconds * 1000)));
   return Math.round(accuracy * (0.75 + 0.25 * speed));
 }
+
+export function lastAnswerBefore<T extends { answeredAt: number }>(
+  answers: readonly T[],
+  deadline: number,
+): T | undefined {
+  for (let index = answers.length - 1; index >= 0; index--) {
+    if (answers[index].answeredAt <= deadline) return answers[index];
+  }
+}

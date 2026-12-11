@@ -1,6 +1,6 @@
-import { sendPlayerEvent } from "../lib/roomTransport";
+import { sendPlayerEvent, SKIP_ANSWER_WINDOW_MS } from "../lib/roomTransport";
 import { fetchCloudConfig } from "../lib/cloud";
-import { imageToken } from "../lib/quiz";
+import { imageToken, lastAnswerBefore } from "../lib/quiz";
 import { AnswerControl } from "./InteractiveQuestion";
 import { QuizAnswer } from "../types";
 import React, { useEffect, useRef, useState } from "react";
@@ -61,12 +61,10 @@ export const MobilePlayer: React.FC<MobilePlayerProps> = ({ roomCode }) => {
 
   const [connected, setConnected] = useState(false);
   const [syncState, setSyncState] = useState<HostSyncPayload | null>(null);
-  const [draft, setDraft] = useState<{
+  const draftHistory = useRef<{
     key: string;
-    value: QuizAnswer;
-    revision: number;
-    answeredAt: number;
-  }>();
+    answers: { value: QuizAnswer; revision: number; answeredAt: number }[];
+  }>({ key: "", answers: [] });
   const sequence = useRef(Date.now() * 100);
   const [timeLeft, setTimeLeft] = useState<number>(0);
 
@@ -156,29 +154,40 @@ export const MobilePlayer: React.FC<MobilePlayerProps> = ({ roomCode }) => {
   const acknowledgedRevision =
     syncState?.playerResults?.[playerId]?.answerRevision ?? -1;
   const draftKey = `${syncState?.roundId}-${syncState?.questionIndex}`;
-  const activeDraft = draft?.key === draftKey ? draft : undefined;
-  const latestDraft = useRef(activeDraft);
-  latestDraft.current = activeDraft;
+  const normalDeadline =
+    (syncState?.questionStartedAt ?? 0) +
+    (syncState?.question?.timeSeconds ?? 0) * 1000;
+  const skipCutoff = syncState?.questionSkippedAt;
+  const deadline = skipCutoff ?? normalDeadline;
+  const activeDraft =
+    draftHistory.current.key === draftKey
+      ? lastAnswerBefore(draftHistory.current.answers, deadline)
+      : undefined;
   const acknowledgedRef = useRef(acknowledgedRevision);
   acknowledgedRef.current = acknowledgedRevision;
   // Send the newest change at a limited rate and flush outstanding changes at the buzzer.
   useEffect(() => {
     if (!syncState?.question || syncState.phase !== "question") return;
     const { roundId, questionIndex, questionStartedAt = 0 } = syncState;
-    const deadline = questionStartedAt + syncState.question.timeSeconds * 1000;
+    const sendUntil =
+      deadline +
+      (skipCutoff === undefined ? 1850 : SKIP_ANSWER_WINDOW_MS - 250);
+    const history = draftHistory;
     let pendingRevision = -1;
     let sentRevision = -1;
     let sentAt = 0;
     const send = async (final = false) => {
-      const answer = latestDraft.current;
+      const answer =
+        history.current.key === draftKey
+          ? lastAnswerBefore(history.current.answers, deadline)
+          : undefined;
       const now = Date.now() + clockOffset.current;
       if (
         !answer ||
-        answer.key !== draftKey ||
         answer.revision <= acknowledgedRef.current ||
         answer.revision === pendingRevision ||
         now < questionStartedAt ||
-        now > deadline + 1850 ||
+        now > sendUntil ||
         (!final &&
           sentRevision === answer.revision &&
           Date.now() - sentAt < 3600)
@@ -209,7 +218,7 @@ export const MobilePlayer: React.FC<MobilePlayerProps> = ({ roomCode }) => {
     const flush = window.setTimeout(
       () => void send(true),
       Math.max(0, deadline - Date.now() - clockOffset.current) +
-        Math.random() * 240,
+        Math.random() * (skipCutoff === undefined ? 240 : 650),
     );
     return () => {
       clearInterval(interval);
@@ -219,7 +228,8 @@ export const MobilePlayer: React.FC<MobilePlayerProps> = ({ roomCode }) => {
     draftKey,
     syncState?.phase,
     syncState?.questionStartedAt,
-    syncState?.question?.timeSeconds,
+    deadline,
+    skipCutoff,
     roomCode,
     playerId,
   ]);
@@ -232,12 +242,13 @@ export const MobilePlayer: React.FC<MobilePlayerProps> = ({ roomCode }) => {
       !syncState.questionStartedAt
     )
       return;
-    const total = syncState.question.timeSeconds;
-    const started = syncState.questionStartedAt;
-
     const tick = () => {
-      const elapsed = (Date.now() + clockOffset.current - started) / 1000;
-      setTimeLeft(Math.max(0, Math.ceil(total - elapsed)));
+      setTimeLeft(
+        Math.max(
+          0,
+          Math.ceil((deadline - Date.now() - clockOffset.current) / 1000),
+        ),
+      );
     };
     tick();
     const id = window.setInterval(tick, 250);
@@ -245,8 +256,8 @@ export const MobilePlayer: React.FC<MobilePlayerProps> = ({ roomCode }) => {
   }, [
     syncState?.phase,
     syncState?.questionIndex,
-    syncState?.question,
     syncState?.questionStartedAt,
+    deadline,
   ]);
 
   const handleJoin = (e: React.FormEvent) => {
@@ -264,16 +275,15 @@ export const MobilePlayer: React.FC<MobilePlayerProps> = ({ roomCode }) => {
     if (!syncState?.question || syncState.phase !== "question") return;
     const now = Date.now() + clockOffset.current;
     const start = syncState.questionStartedAt ?? 0;
-    if (now < start || now > start + syncState.question.timeSeconds * 1000)
-      return;
-    const next = {
-      key: draftKey,
+    if (now < start || now > deadline) return;
+    if (draftHistory.current.key !== draftKey) {
+      draftHistory.current = { key: draftKey, answers: [] };
+    }
+    draftHistory.current.answers.push({
       value,
       revision: ++sequence.current,
       answeredAt: now,
-    };
-    latestDraft.current = next;
-    setDraft(next);
+    });
   };
 
   const myResult = syncState?.playerResults?.[playerId];
@@ -366,9 +376,8 @@ export const MobilePlayer: React.FC<MobilePlayerProps> = ({ roomCode }) => {
     const qIdx = syncState.questionIndex;
     const currentTime = Date.now() + clockOffset.current;
     const startTime = syncState.questionStartedAt ?? 0;
-    const isPreparing = currentTime < startTime;
-    const closed =
-      currentTime >= startTime + syncState.question.timeSeconds * 1000;
+    const isPreparing = skipCutoff === undefined && currentTime < startTime;
+    const closed = skipCutoff !== undefined || currentTime >= deadline;
 
     return (
       <div className="min-h-screen flex flex-col bg-gradient-to-b from-[#1C0B0D] via-[#2A0F12] to-[#14231E] text-[#F4EAD6]">

@@ -4,6 +4,7 @@ import {
   SnapshotPublisher,
   QUESTION_PREPARATION_MS,
   ANSWER_WINDOW_MS,
+  SKIP_ANSWER_WINDOW_MS,
 } from "./lib/roomTransport";
 import {
   PresentationContext,
@@ -51,7 +52,6 @@ import {
   saveCloudConfig,
   subscribeCloudUpdates,
 } from "./lib/cloud";
-import { sound } from "./lib/sound";
 import {
   QuizAnswer,
   HostSyncPayload,
@@ -107,6 +107,10 @@ const HostPresentation: React.FC = () => {
   const [settingsNotice, setSettingsNotice] = useState("");
   const [savingSettings, setSavingSettings] = useState(false);
   const melodyAdvanceRef = useRef<() => boolean>(() => false);
+  const announcementAdvanceRef = useRef<() => boolean>(() => false);
+  const registerAnnouncementAdvance = useCallback((advance: () => boolean) => {
+    announcementAdvanceRef.current = advance;
+  }, []);
   const updateSettings = (patch: Partial<PresentationSettings>) => {
     settingsDirty.current = true;
     setSettings((prev) => {
@@ -190,11 +194,11 @@ const HostPresentation: React.FC = () => {
   const [quizPhase, setQuizPhase] = useState<QuizPhase>("lobby");
   const [questionIndex, setQuestionIndex] = useState(0);
   const [questionStartedAt, setQuestionStartedAt] = useState(0);
+  const [questionSkippedAt, setQuestionSkippedAt] = useState<number>();
   const [roundId, setRoundId] = useState(Date.now());
 
   const channelRef = useRef<RealtimeChannel | null>(null);
   const publisherRef = useRef<SnapshotPublisher | null>(null);
-  const lastJoinSound = useRef(0);
 
   const effectiveSlides = useMemo(() => {
     return SLIDES.map((s) => {
@@ -285,6 +289,7 @@ const HostPresentation: React.FC = () => {
     quizPhase,
     questionIndex,
     questionStartedAt,
+    questionSkippedAt,
     questions,
     earlyWinnerLimit,
     roomCode,
@@ -295,6 +300,7 @@ const HostPresentation: React.FC = () => {
     quizPhase,
     questionIndex,
     questionStartedAt,
+    questionSkippedAt,
     questions,
     earlyWinnerLimit,
     roomCode,
@@ -338,6 +344,7 @@ const HostPresentation: React.FC = () => {
       answerLabel: s.quizPhase === "reveal" ? q?.answerLabel : undefined,
       correctIndex: s.quizPhase === "reveal" && q ? q.correctIndex : undefined,
       questionStartedAt: s.questionStartedAt,
+      questionSkippedAt: s.questionSkippedAt,
       earlyWinnerLimit: s.earlyWinnerLimit,
       totalPlayers: s.players.length,
       leaderboard: sorted.slice(0, 10).map((p, idx) => ({
@@ -403,10 +410,6 @@ const HostPresentation: React.FC = () => {
         }
         const order = prev.length + 1;
         const isEarlyWinner = order <= stateRef.current.earlyWinnerLimit;
-        if (Date.now() - lastJoinSound.current > 400) {
-          sound.playPlayerJoin();
-          lastJoinSound.current = Date.now();
-        }
         return [
           ...prev,
           {
@@ -444,9 +447,11 @@ const HostPresentation: React.FC = () => {
         ans.questionIndex !== current.questionIndex ||
         now < current.questionStartedAt ||
         now >
-          current.questionStartedAt +
-            question.timeSeconds * 1000 +
-            ANSWER_WINDOW_MS
+          (current.questionSkippedAt === undefined
+            ? current.questionStartedAt +
+              question.timeSeconds * 1000 +
+              ANSWER_WINDOW_MS
+            : current.questionSkippedAt + SKIP_ANSWER_WINDOW_MS)
       )
         return;
       const revision = ans.revision ?? 0;
@@ -458,6 +463,11 @@ const HostPresentation: React.FC = () => {
         typeof ans.answeredAt === "number" && Number.isFinite(ans.answeredAt)
           ? Math.max(current.questionStartedAt, Math.min(now, ans.answeredAt))
           : now;
+      if (
+        current.questionSkippedAt !== undefined &&
+        selectedAt > current.questionSkippedAt
+      )
+        return;
       const points = roundPoints(
         question,
         accuracy,
@@ -509,6 +519,7 @@ const HostPresentation: React.FC = () => {
     quizPhase,
     questionIndex,
     questionStartedAt,
+    questionSkippedAt,
     earlyWinnerLimit,
     broadcastSync,
   ]);
@@ -524,8 +535,8 @@ const HostPresentation: React.FC = () => {
     setRoundId(Date.now());
     setQuestionIndex(0);
     setQuizPhase("question");
+    setQuestionSkippedAt(undefined);
     setQuestionStartedAt(Date.now() + QUESTION_PREPARATION_MS);
-    sound.playTimerStart();
   }, []);
 
   const revealedRound = useRef("");
@@ -546,16 +557,51 @@ const HostPresentation: React.FC = () => {
         };
       }),
     );
-    sound.playTimerEnd();
     setQuizPhase("reveal");
+  }, []);
+
+  const roundDurationMs = (questions[questionIndex]?.timeSeconds ?? 0) * 1000;
+  useEffect(() => {
+    if (quizPhase !== "question") return;
+    const revealAt =
+      questionSkippedAt === undefined
+        ? questionStartedAt + roundDurationMs + ANSWER_WINDOW_MS
+        : questionSkippedAt + SKIP_ANSWER_WINDOW_MS;
+    const timer = window.setTimeout(
+      handleShowReveal,
+      Math.max(0, revealAt - Date.now()),
+    );
+    return () => window.clearTimeout(timer);
+  }, [
+    quizPhase,
+    questionStartedAt,
+    questionSkippedAt,
+    roundDurationMs,
+    handleShowReveal,
+  ]);
+
+  const skipQuizTime = useCallback(() => {
+    const current = stateRef.current;
+    const cutoff = Date.now();
+    const question = current.questions[current.questionIndex];
+    if (
+      !question ||
+      current.quizPhase !== "question" ||
+      current.questionSkippedAt !== undefined ||
+      cutoff >= current.questionStartedAt + question.timeSeconds * 1000
+    )
+      return;
+    // Use the deadline immediately in the host's realtime handler, even before React paints.
+    stateRef.current.questionSkippedAt = cutoff;
+    setQuestionSkippedAt(cutoff);
   }, []);
 
   const handleNextQuestion = useCallback(() => {
     if (questionIndex < questions.length - 1) {
       setQuestionIndex((i) => i + 1);
       setQuizPhase("question");
+      setQuestionSkippedAt(undefined);
       setQuestionStartedAt(Date.now() + QUESTION_PREPARATION_MS);
-      sound.playTimerStart();
     } else {
       setQuizPhase("podium");
     }
@@ -586,12 +632,16 @@ const HostPresentation: React.FC = () => {
       setSlideIndex(clamped);
       setMenuOpen(false);
       setSubStep(0);
-      sound.playSlideWhoosh();
     },
     [effectiveSlides.length, slideIndex],
   );
 
   const handleNext = useCallback(() => {
+    if (
+      (bonusOverlay ?? currentSlide).kind === "komunikat" &&
+      announcementAdvanceRef.current()
+    )
+      return;
     if (bonusOverlay) {
       setBonusOverlay(null);
       return;
@@ -604,7 +654,6 @@ const HostPresentation: React.FC = () => {
       subStep === 0
     ) {
       setSubStep(1);
-      sound.playSlideWhoosh();
       return;
     }
 
@@ -620,7 +669,10 @@ const HostPresentation: React.FC = () => {
         handleStartQuiz();
         return;
       }
-      if (quizPhase === "question") return;
+      if (quizPhase === "question") {
+        skipQuizTime();
+        return;
+      }
       if (quizPhase === "reveal") {
         handleNextQuestion();
         return;
@@ -639,7 +691,7 @@ const HostPresentation: React.FC = () => {
     effectiveSlides.length,
     goToSlide,
     handleStartQuiz,
-    handleShowReveal,
+    skipQuizTime,
     handleNextQuestion,
   ]);
 
@@ -652,7 +704,6 @@ const HostPresentation: React.FC = () => {
     if (subStep > 0) {
       setDirection(-1);
       setSubStep(0);
-      sound.playSlideWhoosh();
       return;
     }
 
@@ -672,10 +723,7 @@ const HostPresentation: React.FC = () => {
   }, []);
 
   const toggleMute = useCallback(() => {
-    setMuted((m) => {
-      sound.muted = !m;
-      return !m;
-    });
+    setMuted((value) => !value);
   }, []);
 
   // Global keyboard listener for Presenter Clicker
@@ -720,7 +768,7 @@ const HostPresentation: React.FC = () => {
         e.key === "Enter"
       ) {
         e.preventDefault();
-        handleNext();
+        if (!e.repeat) handleNext();
       } else if (
         e.key === "ArrowLeft" ||
         e.key === "PageUp" ||
@@ -848,7 +896,10 @@ const HostPresentation: React.FC = () => {
                 />
               )}
               {activeSlide.kind === "komunikat" && (
-                <KomunikatSlide slide={activeSlide} />
+                <KomunikatSlide
+                  slide={activeSlide}
+                  registerAdvance={registerAnnouncementAdvance}
+                />
               )}
               {activeSlide.kind === "bingo_rush" && (
                 <BingoRushSlide
@@ -879,7 +930,8 @@ const HostPresentation: React.FC = () => {
                   joinUrl={joinUrl}
                   roomCode={roomCode}
                   onStartQuiz={handleStartQuiz}
-                  onShowReveal={handleShowReveal}
+                  questionSkippedAt={questionSkippedAt}
+                  onSkipTime={skipQuizTime}
                   onNextQuestion={handleNextQuestion}
                   onResetQuiz={handleResetQuiz}
                   onOpenEditor={() => setShowQuizEditor(true)}
@@ -924,8 +976,9 @@ const HostPresentation: React.FC = () => {
               przyciskiem „Zapisz ustawienia w chmurze”.
             </p>
             <p>
-              ← / → lub pilot: slajdy · M: menu · G: plan · F: pełny ekran · U:
-              dźwięk · V: ścisz tło na mowę · B: wygaszenie
+              ← / → lub pilot: slajdy · quiz: dalej kończy czas · M: menu · G:
+              plan · F: pełny ekran · U: wycisz tło · V: ścisz tło na mowę · B:
+              wygaszenie
             </p>
             <p>
               Bingo: P pauza, W zwycięzca · Melodia: P odtwarzanie MP3, O

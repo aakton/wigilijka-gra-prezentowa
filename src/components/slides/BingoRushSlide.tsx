@@ -3,7 +3,6 @@ import React, { useEffect, useMemo, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import confetti from "canvas-confetti";
 import { Pause, Play, Printer, RotateCcw, Trophy } from "lucide-react";
-import { sound } from "../../lib/sound";
 
 interface BingoRushSlideProps {
   subStep: number; // 0 = splash, 1 = active caller
@@ -51,7 +50,6 @@ export const BingoRushSlide: React.FC<BingoRushSlideProps> = ({
         const remaining = pool.filter((n) => !drawnSet.has(n));
         if (remaining.length === 0) return prev;
         const pick = remaining[Math.floor(Math.random() * remaining.length)];
-        sound.playBingoBall();
         return [pick, ...prev];
       });
     }, intervalMs);
@@ -82,7 +80,6 @@ export const BingoRushSlide: React.FC<BingoRushSlideProps> = ({
     setWinners((w) => {
       const next = Math.min(10, w + 1);
       if (next > w) {
-        sound.playFanfare();
         confetti({
           particleCount: 45,
           spread: 65,

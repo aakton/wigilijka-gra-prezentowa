@@ -13,7 +13,6 @@ import {
   Volume2,
 } from "lucide-react";
 import { MelodyTrack } from "../../types";
-import { sound } from "../../lib/sound";
 
 interface MelodySlideProps {
   subStep: number; // 0 = splash, 1 = active round player
@@ -113,8 +112,9 @@ export const MelodySlide: React.FC<MelodySlideProps> = ({
   };
 
   const handleReveal = () => {
+    audioRef.current?.pause();
+    setPlayingAudio(false);
     setRevealed(true);
-    sound.playFanfare();
     confetti({
       particleCount: 45,
       spread: 70,

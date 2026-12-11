@@ -7,6 +7,7 @@ import {
   validateQuestions,
   distanceKm,
   roundPoints,
+  lastAnswerBefore,
 } from "../src/lib/quiz";
 validateQuestions(qs);
 for (const q of qs) {
@@ -66,3 +67,12 @@ assert.ok(
   JSON.stringify(transmitted).length < 2000,
   "Embedded media must stay outside realtime messages",
 );
+
+const changedAnswers = [
+  { answeredAt: 100, value: 3 },
+  { answeredAt: 200, value: 5 },
+  { answeredAt: 300, value: 8 },
+];
+assert.equal(lastAnswerBefore(changedAnswers, 230)?.value, 5);
+assert.equal(lastAnswerBefore(changedAnswers, 200)?.value, 5);
+assert.equal(lastAnswerBefore(changedAnswers, 99), undefined);

@@ -140,6 +140,7 @@ export interface HostSyncPayload {
   answerLabel?: string;
   correctIndex?: number;
   questionStartedAt?: number;
+  questionSkippedAt?: number;
   earlyWinnerLimit: number;
   totalPlayers: number;
   leaderboard: Array<{
