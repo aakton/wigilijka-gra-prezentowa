@@ -1,3 +1,5 @@
+import { fetchCloudConfig } from "../lib/cloud";
+import { imageToken } from "../lib/quiz";
 import { AnswerControl } from "./InteractiveQuestion";
 import { QuizAnswer } from "../types";
 import React, { useEffect, useRef, useState } from "react";
@@ -62,6 +64,37 @@ export const MobilePlayer: React.FC<MobilePlayerProps> = ({ roomCode }) => {
     Record<number, QuizAnswer>
   >({});
   const [timeLeft, setTimeLeft] = useState<number>(0);
+
+  const [images, setImages] = useState<Record<string, string>>({});
+  const [imageError, setImageError] = useState<string>();
+  const [imageRetry, setImageRetry] = useState(0);
+  const mediaKey = syncState?.question?.imageInConfig;
+  const mediaQuestionId = syncState?.question?.id;
+  useEffect(() => {
+    if (!mediaKey || images[mediaKey]) return;
+    let cancelled = false;
+    setImageError(undefined);
+    fetchCloudConfig()
+      .then((cfg) => {
+        const image = cfg?.questions?.find(
+          (q) => q.id === mediaQuestionId,
+        )?.imageUrl;
+        if (!image || imageToken(image) !== mediaKey)
+          throw Error(
+            "Ilustracja została zmieniona. Poproś prowadzącego o ponowne rozpoczęcie quizu.",
+          );
+        if (!cancelled) setImages((prev) => ({ ...prev, [mediaKey]: image }));
+      })
+      .catch(() => {
+        if (!cancelled)
+          setImageError(
+            "Nie można wczytać ilustracji. Sprawdź połączenie i spróbuj ponownie.",
+          );
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [mediaKey, mediaQuestionId, imageRetry]);
 
   const channelRef = useRef<RealtimeChannel | null>(null);
 
@@ -316,10 +349,27 @@ export const MobilePlayer: React.FC<MobilePlayerProps> = ({ roomCode }) => {
                 Patrz na duży ekran!
               </p>
             </motion.div>
+          ) : mediaKey && !images[mediaKey] ? (
+            <div className="answer-control">
+              <p>{imageError || "Wczytywanie ilustracji…"}</p>
+              {imageError && (
+                <button
+                  className="quiz-submit"
+                  onClick={() => setImageRetry((x) => x + 1)}
+                >
+                  Spróbuj ponownie
+                </button>
+              )}
+            </div>
           ) : (
             <AnswerControl
               key={`${syncState.roundId}-${qIdx}`}
-              q={syncState.question}
+              q={{
+                ...syncState.question,
+                imageUrl: mediaKey
+                  ? images[mediaKey]
+                  : syncState.question.imageUrl,
+              }}
               onSubmit={submitAnswer}
               disabled={!connected || timeLeft <= 0}
             />

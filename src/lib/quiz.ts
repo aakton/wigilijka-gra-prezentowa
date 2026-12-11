@@ -122,6 +122,12 @@ export function scoreAnswer(q: QuizQuestion, a: unknown): number | null {
   }
   return Math.round(1000 * Math.max(0, Math.min(1, accuracy)));
 }
+export function imageToken(value: string) {
+  let hash = 0;
+  for (let i = 0; i < value.length; i++)
+    hash = ((hash << 5) - hash + value.charCodeAt(i)) | 0;
+  return `${value.length}-${hash}`;
+}
 export function publicQuestion(q: QuizQuestion) {
   const {
     target,
@@ -131,9 +137,15 @@ export function publicQuestion(q: QuizQuestion) {
     sourceUrl,
     ...visible
   } = q;
-  // A sorted timeline or target position must never leak to phones.
+  const embedded = q.imageUrl?.startsWith("data:");
+  // Large embedded pictures are fetched once, not repeated in every room broadcast.
   return {
     ...visible,
+    imageUrl: embedded ? undefined : q.imageUrl,
+    imageInConfig:
+      embedded && (q.kind === "spot" || q.kind === "color")
+        ? imageToken(q.imageUrl!)
+        : undefined,
     items: q.items
       ? [...q.items].sort((a, b) => a.localeCompare(b, "pl")).reverse()
       : undefined,

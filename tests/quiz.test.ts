@@ -50,3 +50,15 @@ assert.throws(() => validateQuestions([{ ...num, min: 50, max: 10 }]));
 console.log(
   "PASS: sześć typów, punktacja, ukrywanie odpowiedzi, błędne dane i kolejność na telefonie",
 );
+
+const photoQuestion = {
+  ...spot,
+  imageUrl: "data:image/webp;base64," + "x".repeat(300000),
+};
+const transmitted = publicQuestion(photoQuestion);
+assert.equal(transmitted.imageUrl, undefined);
+assert.ok(transmitted.imageInConfig);
+assert.ok(
+  JSON.stringify(transmitted).length < 2000,
+  "Embedded media must stay outside realtime messages",
+);

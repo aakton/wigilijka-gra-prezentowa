@@ -201,7 +201,7 @@ export const QuizSlide: React.FC<QuizSlideProps> = ({
       currentQ.timeSeconds > 0 ? (timeLeft / currentQ.timeSeconds) * 100 : 0;
 
     return (
-      <div className="flex h-full w-full flex-col justify-between px-6 py-8 md:px-14 md:py-10">
+      <div className="flex h-full w-full flex-col justify-between px-6 py-4 md:px-14 md:py-4">
         {/* Top Header */}
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-3">
@@ -258,9 +258,9 @@ export const QuizSlide: React.FC<QuizSlideProps> = ({
           key={currentQ.id}
           initial={{ opacity: 0, y: 14 }}
           animate={{ opacity: 1, y: 0 }}
-          className="my-auto rounded-[2rem] border-2 border-[#E3BD78]/60 bg-[#2A0F12]/90 px-8 py-8 text-center shadow-2xl backdrop-blur-xl"
+          className="my-auto rounded-[2rem] border-2 border-[#E3BD78]/60 bg-[#2A0F12]/90 px-8 py-4 text-center shadow-2xl backdrop-blur-xl"
         >
-          <h3 className="font-display text-3xl sm:text-4xl md:text-5xl font-extrabold text-[#F4EAD6] leading-snug">
+          <h3 className="font-display text-3xl sm:text-4xl md:text-4xl font-extrabold text-[#F4EAD6] leading-snug">
             {currentQ.question}
           </h3>
         </motion.div>

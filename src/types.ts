@@ -133,7 +133,7 @@ export interface HostSyncPayload {
   question?: Omit<
     QuizQuestion,
     "target" | "correctIndex" | "acceptedAnswers" | "answerLabel" | "sourceUrl"
-  >;
+  > & { imageInConfig?: string };
   answerLabel?: string;
   correctIndex?: number;
   questionStartedAt?: number;
