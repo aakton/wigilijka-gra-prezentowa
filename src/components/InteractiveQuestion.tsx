@@ -108,6 +108,166 @@ export function GuessMap({
     />
   );
 }
+function SpotPicker({
+  imageUrl,
+  disabled,
+  onChange,
+}: {
+  imageUrl: string;
+  disabled: boolean;
+  onChange: (point: { x: number; y: number }) => void;
+}) {
+  const viewport = useRef<HTMLDivElement>(null);
+  const selection = useRef({ disabled, onChange });
+  selection.current = { disabled, onChange };
+
+  useEffect(() => {
+    const container = viewport.current;
+    if (!container) return;
+    const photo = new Image();
+    let map: L.Map | undefined;
+    let resize: ResizeObserver | undefined;
+    photo.onload = () => {
+      const { naturalWidth: width, naturalHeight: height } = photo;
+      const bounds = L.latLngBounds([-height, 0], [0, width]);
+      container.style.aspectRatio = `${width} / ${height}`;
+      const view = L.map(container, {
+        crs: L.CRS.Simple,
+        attributionControl: false,
+        boxZoom: false,
+        doubleClickZoom: false,
+        scrollWheelZoom: false,
+        touchZoom: true,
+        zoomSnap: 0,
+        maxBounds: bounds,
+        maxBoundsViscosity: 1,
+      });
+      map = view;
+      const fit = () => {
+        view.invalidateSize();
+        const size = view.getSize();
+        const scale = Math.min(size.x / width, size.y / height);
+        if (scale === 0) return;
+        const minZoom = view.getScaleZoom(scale, 0);
+        view.setMinZoom(minZoom);
+        view.setMaxZoom(minZoom + 4);
+      };
+      fit();
+      view.fitBounds(bounds);
+      L.imageOverlay(imageUrl, bounds, {
+        alt: "Zdjęcie grupowe. Zaznacz środek twarzy.",
+      }).addTo(view);
+      resize = new ResizeObserver(fit);
+      resize.observe(container);
+
+      let marker: L.Marker | undefined;
+      view.on("click", ({ latlng }: L.LeafletMouseEvent) => {
+        if (selection.current.disabled || !bounds.contains(latlng)) return;
+        const point = { x: latlng.lng / width, y: -latlng.lat / height };
+        if (marker) marker.setLatLng(latlng);
+        else {
+          marker = L.marker(latlng, {
+            interactive: false,
+            keyboard: false,
+            icon: L.divIcon({
+              className: "spot-pin",
+              html: "×",
+              iconSize: [16, 16],
+              iconAnchor: [8, 8],
+            }),
+          }).addTo(view);
+        }
+        selection.current.onChange(point);
+      });
+    };
+    photo.src = imageUrl;
+    return () => {
+      photo.onload = null;
+      resize?.disconnect();
+      map?.remove();
+    };
+  }, [imageUrl]);
+
+  return (
+    <div
+      ref={viewport}
+      className="spot-image"
+      aria-label="Zdjęcie grupowe. Rozsuń dwa palce, aby przybliżyć."
+    />
+  );
+}
+
+export function NumberLine({
+  q,
+  guesses = [],
+  reveal = false,
+}: {
+  q: QuizQuestion;
+  guesses?: number[];
+  reveal?: boolean;
+}) {
+  const min = q.min ?? 0;
+  const max = q.max ?? 100;
+  const range = max - min;
+  if (range <= 0) return null;
+  const position = (value: number) => `${((value - min) / range) * 100}%`;
+  const format = (value: number) =>
+    value.toLocaleString("pl-PL", { maximumFractionDigits: 3 });
+  const counts = new Map<number, number>();
+  for (const value of guesses) counts.set(value, (counts.get(value) ?? 0) + 1);
+  const answer = Number(q.target);
+  const ticks = Array.from({ length: 5 }, (_, i) => min + (i * range) / 4);
+
+  return (
+    <figure className="number-line" aria-label="Oś odpowiedzi liczbowych">
+      <div className="number-line-track">
+        {ticks.map((tick) => (
+          <span
+            key={tick}
+            className="number-line-tick"
+            style={{ left: position(tick) }}
+          >
+            {format(tick)}
+          </span>
+        ))}
+        {reveal && (
+          <>
+            <span
+              className="number-line-target"
+              style={{ left: position(answer) }}
+              aria-hidden="true"
+            />
+            {Array.from(counts, ([value, count]) => (
+              <span
+                key={value}
+                className="number-line-guess"
+                style={{ left: position(value) }}
+                aria-label={`${format(value)} – liczba wskazań: ${count}`}
+                title={`${format(value)} · ${count}`}
+              >
+                <span aria-hidden="true">{count > 1 ? count : ""}</span>
+              </span>
+            ))}
+          </>
+        )}
+      </div>
+      {reveal && (
+        <figcaption className="number-line-key">
+          <span>
+            <i /> Poprawna odpowiedź:{" "}
+            <strong>
+              {format(answer)} {q.unit}
+            </strong>
+          </span>
+          <span>
+            <i /> Wskazania graczy: <strong>{guesses.length}</strong>
+          </span>
+        </figcaption>
+      )}
+    </figure>
+  );
+}
+
 export function LogoPreview({
   color,
   imageUrl,
@@ -422,32 +582,16 @@ export function AnswerControl({
       {q.kind === "spot" && (
         <>
           <p>
-            Dotknij środka twarzy. Punkty zależą od odległości i czasu wybranego
-            trafienia.
+            Rozsuń dwa palce, aby przybliżyć. Dotknij środka twarzy, aby go
+            zaznaczyć.
           </p>
-          <div
-            className="spot-image"
-            onClick={(e) => {
-              const b = e.currentTarget.getBoundingClientRect();
-              change({
-                x: (e.clientX - b.left) / b.width,
-                y: (e.clientY - b.top) / b.height,
-              });
-            }}
-          >
-            <img src={q.imageUrl} alt="Wskaż punkt na ilustracji" />
-            {chosen && (
-              <span
-                className="spot-pin"
-                style={{
-                  left: `${(value as { x: number }).x * 100}%`,
-                  top: `${(value as { y: number }).y * 100}%`,
-                }}
-              >
-                ＋
-              </span>
-            )}
-          </div>
+          {q.imageUrl && (
+            <SpotPicker
+              imageUrl={q.imageUrl}
+              disabled={disabled}
+              onChange={change}
+            />
+          )}
         </>
       )}
       {q.kind === "zoom" && (

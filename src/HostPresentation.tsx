@@ -18,6 +18,7 @@ import {
   scoreAnswer,
   wireAnswer,
   roundPoints,
+  rewindQuizPlayer,
 } from "./lib/quiz";
 import React, {
   useCallback,
@@ -70,7 +71,7 @@ import {
 } from "./components/slides/IntroSlides";
 import { KomunikatSlide } from "./components/slides/KomunikatSlide";
 import { BingoRushSlide } from "./components/slides/BingoRushSlide";
-import { MelodySlide } from "./components/slides/MelodySlide";
+import { MelodyNavigation, MelodySlide } from "./components/slides/MelodySlide";
 import { QuizSlide } from "./components/slides/QuizSlide";
 import { DiceSlide } from "./components/slides/DiceSlide";
 import { FinaleSlide } from "./components/slides/FinaleSlide";
@@ -106,7 +107,13 @@ const HostPresentation: React.FC = () => {
   const settingsDirty = useRef(false);
   const [settingsNotice, setSettingsNotice] = useState("");
   const [savingSettings, setSavingSettings] = useState(false);
-  const melodyAdvanceRef = useRef<() => boolean>(() => false);
+  const melodyNavigationRef = useRef<MelodyNavigation | null>(null);
+  const registerMelodyNavigation = useCallback(
+    (nav: MelodyNavigation | null) => {
+      melodyNavigationRef.current = nav;
+    },
+    [],
+  );
   const announcementAdvanceRef = useRef<() => boolean>(() => false);
   const registerAnnouncementAdvance = useCallback((advance: () => boolean) => {
     announcementAdvanceRef.current = advance;
@@ -520,6 +527,7 @@ const HostPresentation: React.FC = () => {
     questionIndex,
     questionStartedAt,
     questionSkippedAt,
+    roundId,
     earlyWinnerLimit,
     broadcastSync,
   ]);
@@ -531,13 +539,21 @@ const HostPresentation: React.FC = () => {
   }, [connected, broadcastSync]);
 
   // Quiz phase handlers
-  const handleStartQuiz = useCallback(() => {
-    setRoundId(Date.now());
-    setQuestionIndex(0);
+  const openQuizQuestion = useCallback((index: number) => {
+    setQuestionIndex(index);
     setQuizPhase("question");
     setQuestionSkippedAt(undefined);
     setQuestionStartedAt(Date.now() + QUESTION_PREPARATION_MS);
   }, []);
+
+  const renewRoundId = useCallback(() => {
+    setRoundId((prev) => Math.max(Date.now(), prev + 1));
+  }, []);
+
+  const handleStartQuiz = useCallback(() => {
+    renewRoundId();
+    openQuizQuestion(0);
+  }, [openQuizQuestion, renewRoundId]);
 
   const revealedRound = useRef("");
   const handleShowReveal = useCallback(() => {
@@ -598,31 +614,34 @@ const HostPresentation: React.FC = () => {
 
   const handleNextQuestion = useCallback(() => {
     if (questionIndex < questions.length - 1) {
-      setQuestionIndex((i) => i + 1);
-      setQuizPhase("question");
-      setQuestionSkippedAt(undefined);
-      setQuestionStartedAt(Date.now() + QUESTION_PREPARATION_MS);
+      openQuizQuestion(questionIndex + 1);
     } else {
       setQuizPhase("podium");
     }
-  }, [questionIndex, questions.length]);
+  }, [questionIndex, questions.length, openQuizQuestion]);
+
+  const rewindQuiz = useCallback(
+    (index: number) => {
+      setPlayers((prev) =>
+        prev.map((player) => rewindQuizPlayer(player, index)),
+      );
+      renewRoundId();
+      if (index >= 0) {
+        openQuizQuestion(index);
+      } else {
+        setQuestionIndex(0);
+        setQuestionStartedAt(0);
+        setQuestionSkippedAt(undefined);
+        setQuizPhase("lobby");
+      }
+    },
+    [openQuizQuestion, renewRoundId],
+  );
 
   const handleResetQuiz = useCallback(() => {
-    setPlayers((prev) =>
-      prev.map((p) => ({
-        ...p,
-        score: 0,
-        streak: 0,
-        lastCorrect: undefined,
-        lastPoints: undefined,
-        answers: {},
-      })),
-    );
-    setRoundId(Date.now());
-    setQuestionIndex(0);
-    setQuizPhase("lobby");
+    rewindQuiz(-1);
     setTimeout(() => loadCloud(false), 0);
-  }, [loadCloud]);
+  }, [loadCloud, rewindQuiz]);
 
   // Navigation (Presenter Clicker & Buttons)
   const goToSlide = useCallback(
@@ -649,7 +668,6 @@ const HostPresentation: React.FC = () => {
 
     if (
       (currentSlide.kind === "bingo_rush" ||
-        currentSlide.kind === "jaka_to_melodia" ||
         currentSlide.kind === "rzucanie_kostka") &&
       subStep === 0
     ) {
@@ -659,8 +677,7 @@ const HostPresentation: React.FC = () => {
 
     if (
       currentSlide.kind === "jaka_to_melodia" &&
-      subStep === 1 &&
-      melodyAdvanceRef.current()
+      (melodyNavigationRef.current?.advance() ?? subStep === 0)
     )
       return;
 
@@ -701,7 +718,17 @@ const HostPresentation: React.FC = () => {
       return;
     }
 
+    if (currentSlide.kind === "quiz_qr" && quizPhase !== "lobby") {
+      rewindQuiz(quizPhase === "podium" ? questionIndex : questionIndex - 1);
+      return;
+    }
+
     if (subStep > 0) {
+      if (
+        currentSlide.kind === "jaka_to_melodia" &&
+        melodyNavigationRef.current?.back()
+      )
+        return;
       setDirection(-1);
       setSubStep(0);
       return;
@@ -710,7 +737,16 @@ const HostPresentation: React.FC = () => {
     if (slideIndex > 0) {
       goToSlide(slideIndex - 1);
     }
-  }, [bonusOverlay, subStep, slideIndex, goToSlide]);
+  }, [
+    bonusOverlay,
+    currentSlide.kind,
+    quizPhase,
+    questionIndex,
+    rewindQuiz,
+    subStep,
+    slideIndex,
+    goToSlide,
+  ]);
 
   const toggleFullscreen = useCallback(() => {
     if (!document.fullscreenElement) {
@@ -775,7 +811,7 @@ const HostPresentation: React.FC = () => {
         e.key === "Backspace"
       ) {
         e.preventDefault();
-        handlePrev();
+        if (!e.repeat) handlePrev();
       } else if (e.key.toLowerCase() === "b" || e.key === ".") {
         e.preventDefault();
         setBlackout((b) => !b);
@@ -913,9 +949,7 @@ const HostPresentation: React.FC = () => {
                   subStep={subStep}
                   tracks={tracks}
                   onPlaybackChange={setMelodyPlaying}
-                  onAdvanceReady={(fn) => {
-                    melodyAdvanceRef.current = fn;
-                  }}
+                  registerNavigation={registerMelodyNavigation}
                   onNextStep={() => setSubStep(1)}
                   onOpenTrackManager={() => setShowTrackManager(true)}
                 />

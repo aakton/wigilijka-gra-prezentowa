@@ -1,4 +1,4 @@
-import { QuizAnswer, QuizQuestion } from "../types";
+import { Player, QuizAnswer, QuizQuestion } from "../types";
 export const KIND_LABELS = {
   geo: "Świąteczny GeoGuessr",
   order: "Chronologia",
@@ -220,4 +220,27 @@ export function lastAnswerBefore<T extends { answeredAt: number }>(
   for (let index = answers.length - 1; index >= 0; index--) {
     if (answers[index].answeredAt <= deadline) return answers[index];
   }
+}
+
+export function rewindQuizPlayer(player: Player, beforeIndex: number): Player {
+  const answers: Player["answers"] = {};
+  let score = 0;
+  let streak = 0;
+  for (let index = 0; index < beforeIndex; index++) {
+    const answer = player.answers[index];
+    streak = answer?.correct ? streak + 1 : 0;
+    if (answer) {
+      answers[index] = answer;
+      score += answer.points;
+    }
+  }
+  const last = answers[beforeIndex - 1];
+  return {
+    ...player,
+    answers,
+    score,
+    streak,
+    lastPoints: beforeIndex > 0 ? (last?.points ?? 0) : undefined,
+    lastCorrect: beforeIndex > 0 ? (last?.correct ?? false) : undefined,
+  };
 }

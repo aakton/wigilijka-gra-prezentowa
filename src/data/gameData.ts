@@ -234,6 +234,9 @@ const base = {
   category: "Wigilijka" as const,
   timeSeconds: 25,
 };
+const JUNIORS_J_MASK = `${import.meta.env.BASE_URL}event/juniors-j.svg`;
+const PILCH_FACE_CENTER = { x: 0.559, y: 0.2309 };
+
 export const DEFAULT_QUIZ_QUESTIONS: QuizQuestion[] = [
   {
     ...base,
@@ -285,7 +288,7 @@ export const DEFAULT_QUIZ_QUESTIONS: QuizQuestion[] = [
     id: "color-juniors",
     kind: "color",
     question: "Jaki kolor ma litera J w logo Juniors?",
-    imageUrl: `${import.meta.env.BASE_URL}event/juniors-j.png`,
+    imageUrl: JUNIORS_J_MASK,
     logoBackdrop: `${import.meta.env.BASE_URL}event/juniors-rest.png`,
     target: "#ee603c",
     answerLabel: "Koralowy pomarańcz",
@@ -296,7 +299,7 @@ export const DEFAULT_QUIZ_QUESTIONS: QuizQuestion[] = [
     kind: "spot",
     question: "Znajdź Pawła Pilcha. Zaznacz środek jego twarzy.",
     imageUrl: `${import.meta.env.BASE_URL}event/group.webp`,
-    target: { x: 0.5657, y: 0.2305 },
+    target: PILCH_FACE_CENTER,
     tolerance: 0.095,
     answerLabel: "Paweł Pilch",
     timeSeconds: 30,
@@ -312,12 +315,25 @@ const REPLACED_QUESTIONS: Record<string, string> = {
 export function eventQuestions(questions: QuizQuestion[]): QuizQuestion[] {
   return questions
     .filter((q) => q.kind !== "zoom")
-    .map(
-      (q) =>
-        DEFAULT_QUIZ_QUESTIONS.find(
-          (next) => next.id === REPLACED_QUESTIONS[q.id],
-        ) ?? q,
-    );
+    .map((q) => {
+      const replacement = DEFAULT_QUIZ_QUESTIONS.find(
+        (next) => next.id === REPLACED_QUESTIONS[q.id],
+      );
+      if (replacement) return replacement;
+      if (
+        q.id === "color-juniors" &&
+        q.imageUrl?.endsWith("/event/juniors-j.png")
+      ) {
+        return { ...q, imageUrl: JUNIORS_J_MASK };
+      }
+      if (q.id === "spot-group" && q.imageUrl?.endsWith("/event/group.webp")) {
+        const previous = q.target as { x: number; y: number } | undefined;
+        if (previous?.x === 0.5657 && previous.y === 0.2305) {
+          return { ...q, target: PILCH_FACE_CENTER };
+        }
+      }
+      return q;
+    });
 }
 
 export const DEFAULT_MELODY_TRACKS: MelodyTrack[] = [

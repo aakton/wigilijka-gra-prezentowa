@@ -1,4 +1,4 @@
-import { QuestionVisual, GuessMap } from "../InteractiveQuestion";
+import { QuestionVisual, GuessMap, NumberLine } from "../InteractiveQuestion";
 import { KIND_LABELS, distanceKm } from "../../lib/quiz";
 import React, { useEffect, useState } from "react";
 import { motion } from "framer-motion";
@@ -293,10 +293,21 @@ export const QuizSlide: React.FC<QuizSlideProps> = ({
             </p>
             {isReveal ? (
               <div className="w-full text-center">
-                <p className="text-2xl font-bold text-[#E3BD78]">
-                  {currentQ.answerLabel}
-                </p>
-                {currentQ.kind === "geo" ? (
+                {currentQ.kind !== "number" && (
+                  <p className="text-2xl font-bold text-[#E3BD78]">
+                    {currentQ.answerLabel}
+                  </p>
+                )}
+                {currentQ.kind === "number" ? (
+                  <NumberLine
+                    q={currentQ}
+                    reveal
+                    guesses={players.flatMap((player) => {
+                      const value = player.answers[questionIndex]?.value;
+                      return typeof value === "number" ? [value] : [];
+                    })}
+                  />
+                ) : currentQ.kind === "geo" ? (
                   <>
                     {nearest && (
                       <p className="geo-winner">
@@ -323,6 +334,8 @@ export const QuizSlide: React.FC<QuizSlideProps> = ({
                   <QuestionVisual q={currentQ} reveal />
                 )}
               </div>
+            ) : currentQ.kind === "number" ? (
+              <NumberLine q={currentQ} />
             ) : (
               <QuestionVisual q={currentQ} />
             )}

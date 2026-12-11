@@ -1,5 +1,9 @@
 import assert from "node:assert/strict";
-import { DEFAULT_QUIZ_QUESTIONS as qs } from "../src/data/gameData";
+import type { Player } from "../src/types";
+import {
+  DEFAULT_QUIZ_QUESTIONS as qs,
+  eventQuestions,
+} from "../src/data/gameData";
 import {
   scoreAnswer,
   publicQuestion,
@@ -8,6 +12,7 @@ import {
   distanceKm,
   roundPoints,
   lastAnswerBefore,
+  rewindQuizPlayer,
 } from "../src/lib/quiz";
 validateQuestions(qs);
 for (const q of qs) {
@@ -76,3 +81,39 @@ const changedAnswers = [
 assert.equal(lastAnswerBefore(changedAnswers, 230)?.value, 5);
 assert.equal(lastAnswerBefore(changedAnswers, 200)?.value, 5);
 assert.equal(lastAnswerBefore(changedAnswers, 99), undefined);
+
+const player: Player = {
+  id: "p",
+  name: "Gracz",
+  avatar: "",
+  joinedAt: 0,
+  joinOrder: 1,
+  isEarlyWinner: true,
+  score: 1900,
+  streak: 1,
+  lastPoints: 900,
+  lastCorrect: true,
+  answers: {
+    0: { option: 1, points: 1000, correct: true, answeredAt: 1 },
+    2: { option: 1, points: 900, correct: true, answeredAt: 2 },
+    3: { option: 0, points: 300, correct: false, answeredAt: 3 },
+  },
+};
+const rewind = rewindQuizPlayer(player, 2);
+assert.equal(rewind.score, 1000);
+assert.equal(rewind.streak, 0);
+assert.equal(rewind.lastPoints, 0);
+assert.deepEqual(rewind.answers, { 0: player.answers[0] });
+assert.equal(rewindQuizPlayer(player, 1).streak, 1);
+assert.deepEqual(rewindQuizPlayer(player, 0).answers, {});
+assert.equal(rewindQuizPlayer(player, -1).score, 0);
+
+const oldFace = { ...spot, target: { x: 0.5657, y: 0.2305 } };
+assert.deepEqual(eventQuestions([oldFace])[0].target, spot.target);
+const customFace = { ...spot, target: { x: 0.3, y: 0.4 } };
+assert.deepEqual(eventQuestions([customFace])[0].target, customFace.target);
+const oldColor = {
+  ...color,
+  imageUrl: color.imageUrl?.replace(".svg", ".png"),
+};
+assert.equal(eventQuestions([oldColor])[0].imageUrl, color.imageUrl);
