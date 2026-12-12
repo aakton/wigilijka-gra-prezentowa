@@ -1,14 +1,16 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { readPlaylist, type PlaylistName } from "../lib/music";
 import type { SlideOverride } from "../types";
 
 export function BackgroundMusic({
   overrides,
   playlist,
+  suspended,
   volume,
 }: {
   overrides: Record<string, SlideOverride>;
   playlist: PlaylistName;
+  suspended: boolean;
   volume: number;
 }) {
   const tracks = useMemo(
@@ -25,11 +27,12 @@ export function BackgroundMusic({
       : 0;
   const url = tracks[index]?.publicUrl;
 
-  useEffect(() => {
-    if (audio.current) audio.current.volume = 0;
-  }, []);
+  useLayoutEffect(() => {
+    if (audio.current) audio.current.volume = volume;
+  }, [volume]);
+
   const start = () => {
-    if (!audio.current || !url) return;
+    if (!audio.current || !url || suspended) return;
     void audio.current
       .play()
       .then(() => {
@@ -42,7 +45,7 @@ export function BackgroundMusic({
   };
 
   useEffect(() => {
-    if (unlocked && !needsGesture) return;
+    if (suspended || (unlocked && !needsGesture)) return;
     const onGesture = (event: Event) => {
       if (
         event.target instanceof HTMLInputElement ||
@@ -58,22 +61,12 @@ export function BackgroundMusic({
       document.removeEventListener("keydown", onGesture);
       document.removeEventListener("pointerdown", onGesture);
     };
-  }, [url, unlocked, needsGesture]);
+  }, [url, unlocked, needsGesture, suspended]);
 
-  useEffect(() => {
-    if (unlocked && url) start();
-  }, [url, unlocked]);
-
-  useEffect(() => {
-    const element = audio.current;
-    if (!element) return;
-    const timer = window.setInterval(() => {
-      const delta = volume - element.volume;
-      element.volume =
-        Math.abs(delta) < 0.008 ? volume : element.volume + delta * 0.24;
-    }, 40);
-    return () => window.clearInterval(timer);
-  }, [volume]);
+  useLayoutEffect(() => {
+    if (suspended) audio.current?.pause();
+    else if (unlocked && url) start();
+  }, [url, unlocked, suspended]);
 
   return (
     <>

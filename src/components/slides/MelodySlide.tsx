@@ -24,7 +24,6 @@ interface MelodySlideProps {
   tracks: MelodyTrack[];
   onNextStep: () => void;
   onOpenTrackManager: () => void;
-  onPlaybackChange: (playing: boolean) => void;
   registerNavigation: (navigation: MelodyNavigation | null) => void;
 }
 
@@ -33,7 +32,6 @@ export const MelodySlide: React.FC<MelodySlideProps> = ({
   tracks,
   onNextStep,
   onOpenTrackManager,
-  onPlaybackChange,
   registerNavigation,
 }) => {
   const { shortcutsEnabled } = usePresentation();
@@ -46,13 +44,6 @@ export const MelodySlide: React.FC<MelodySlideProps> = ({
   const audioRef = useRef<HTMLAudioElement>(null);
   const playAttempt = useRef(0);
   const currentTrack = roundTracks[roundIdx];
-
-  useEffect(() => {
-    onPlaybackChange(
-      isPresent && subStep === 1 && (playingAudio || !currentTrack?.audioUrl),
-    );
-    return () => onPlaybackChange(false);
-  }, [playingAudio, onPlaybackChange, isPresent, subStep, currentTrack]);
 
   useLayoutEffect(() => {
     const audio = audioRef.current;
@@ -120,8 +111,6 @@ export const MelodySlide: React.FC<MelodySlideProps> = ({
   };
 
   const handleReveal = () => {
-    pauseAudio();
-    setAudioError("");
     setRevealed(true);
     confetti({
       particleCount: 45,

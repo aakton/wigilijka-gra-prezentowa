@@ -152,7 +152,6 @@ const HostPresentation: React.FC = () => {
   const [subStep, setSubStep] = useState(0);
   const [blackout, setBlackout] = useState(false);
   const [speechQuiet, setSpeechQuiet] = useState(false);
-  const [melodyPlaying, setMelodyPlaying] = useState(false);
   const [muted, setMuted] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
 
@@ -884,19 +883,8 @@ const HostPresentation: React.FC = () => {
         <BackgroundMusic
           overrides={slideOverrides}
           playlist={activeSlide.kind === "intro" ? "waiting" : "game"}
-          volume={
-            muted ||
-            blackout ||
-            (activeSlide.kind === "jaka_to_melodia" &&
-              subStep === 1 &&
-              melodyPlaying)
-              ? 0
-              : speechQuiet ||
-                  activeSlide.kind === "komunikat" ||
-                  activeSlide.kind === "rules"
-                ? 0.12
-                : 0.36
-          }
+          suspended={activeSlide.kind === "jaka_to_melodia" && subStep === 1}
+          volume={muted || blackout ? 0 : speechQuiet ? 0.12 : 0.36}
         />
 
         {/* Live Cloud Sync Toast */}
@@ -948,7 +936,6 @@ const HostPresentation: React.FC = () => {
                 <MelodySlide
                   subStep={subStep}
                   tracks={tracks}
-                  onPlaybackChange={setMelodyPlaying}
                   registerNavigation={registerMelodyNavigation}
                   onNextStep={() => setSubStep(1)}
                   onOpenTrackManager={() => setShowTrackManager(true)}
